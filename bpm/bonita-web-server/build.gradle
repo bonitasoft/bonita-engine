@@ -3,10 +3,6 @@ import org.apache.tools.ant.filters.ReplaceTokens
 group = 'org.bonitasoft.console'
 description = 'Bonita Web Server'
 
-repositories {
-    maven { url = uri('https://maven.restlet.talend.com') }
-}
-
 dependencies {
     implementation(project(":bpm:bonita-common"))
     implementation(project(":bpm:bonita-web-extensions"))
