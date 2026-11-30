@@ -2,10 +2,6 @@ plugins {
     id('bonita-tests')
 }
 
-repositories {
-    maven { url = uri('https://maven.restlet.talend.com') }
-}
-
 dependencies {
     implementation project(':bpm:bonita-web-server')
     implementation project(':bonita-test-api')
