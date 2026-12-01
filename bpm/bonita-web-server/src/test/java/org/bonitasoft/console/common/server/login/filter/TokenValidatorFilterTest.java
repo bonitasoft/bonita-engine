@@ -119,12 +119,37 @@ public class TokenValidatorFilterTest {
 
     @Test
     public void should_not_check_csrf_token_for_bearer_request() throws Exception {
-        doReturn("true").when(httpSession).getAttribute(TokenValidatorFilter.BEARER_HEADER_VERIFIED_ATTRIBUTE);
+        doReturn(Boolean.TRUE).when(httpRequest).getAttribute(TokenValidatorFilter.BEARER_HEADER_VERIFIED_ATTRIBUTE);
         doReturn("POST").when(httpRequest).getMethod();
 
         filter.proceedWithFiltering(httpRequest, httpResponse, chain);
 
         verify(chain).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void should_not_check_csrf_token_when_a_bearer_request_goes_through_the_filter_again() throws Exception {
+        // a request forwarded to /APIToolkit goes through the filter a second time; a real request (not a mock)
+        // keeps its attributes, so reading the flag must not remove it
+        MockHttpServletRequest bearerRequest = new MockHttpServletRequest("PUT", "/bonita/API/identity/user/1");
+        bearerRequest.setAttribute(TokenValidatorFilter.BEARER_HEADER_VERIFIED_ATTRIBUTE, Boolean.TRUE);
+
+        filter.proceedWithFiltering(bearerRequest, httpResponse, chain);
+        filter.proceedWithFiltering(bearerRequest, httpResponse, chain);
+
+        verify(chain, times(2)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+        verify(httpResponse, never()).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    }
+
+    @Test
+    public void should_check_csrf_token_when_only_the_session_says_a_bearer_was_verified() throws Exception {
+        doReturn("true").when(httpSession).getAttribute(TokenValidatorFilter.BEARER_HEADER_VERIFIED_ATTRIBUTE);
+        doReturn("POST").when(httpRequest).getMethod();
+
+        filter.proceedWithFiltering(httpRequest, httpResponse, chain);
+
+        verify(chain, never()).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+        verify(httpResponse).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     }
 
     @Test
