@@ -41,7 +41,7 @@ class DockerDatabaseContainerTasksCreator {
              uriTemplate        : 'jdbc:oracle:thin:@//%s:%s/FREEPDB1?oracle.net.disableOob=true',
             ],
             [name       : 'postgres',
-             image      : 'bonitasoft/bonita-postgres:15.3',
+             image      : 'bonitasoft/bonita-postgres:15.4',
              portBinding: 5432,
              uriTemplate: 'jdbc:postgresql://%s:%s/%s',
             ],
@@ -51,7 +51,7 @@ class DockerDatabaseContainerTasksCreator {
              uriTemplate: 'jdbc:mysql://%s:%s/%s?allowMultiQueries=true&useUnicode=true&characterEncoding=UTF-8',
             ],
             [name       : 'sqlserver',
-             image      : 'bonitasoft/bonita-sqlserver:2022-CU13',
+             image      : 'bonitasoft/bonita-sqlserver:2022-CU21',
              portBinding: 1433,
              uriTemplate: 'jdbc:sqlserver://%s:%s;database=%s;encrypt=false',
             ]
@@ -167,6 +167,7 @@ class DockerDatabaseContainerTasksCreator {
                 group = "Verification"
                 description = "Runs slow integration test suite on $vendor.name database."
                 systemProperty "bonita.version", project.version
+                jvmArgs += ['--add-opens','java.base/java.util=ALL-UNNAMED','--add-opens','java.base/java.lang=ALL-UNNAMED','-Dfile.encoding=UTF-8']
                 classpath += project.files(project.configurations.drivers)
 
                 doFirst {

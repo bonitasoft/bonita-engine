@@ -16,11 +16,14 @@ class Deps {
     public static String commonsCLIVersion = "1.4"
     public static String commonsValidatorVersion = "1.10.1"
     public static String semver4jVersion = '3.1.0'
-    public static String slf4jVersion = "1.7.30"
+    public static String slf4jVersion = "1.7.36"
     public static String h2Version = "1.4.199"
-    public static String tomcatVersion = "9.0.117"
+    public static String tomcatVersion = "9.0.121"
+
+    // Attention, see PassingPropertiesJCacheRegionFactory javadoc if this version changes:
     public static String hibernateVersion = "5.4.32.Final"
-    public static String jacksonBomVersion = "2.13.4.20221013"
+
+    public static String jacksonBomVersion = "2.15.3"
     public static String snakeyamlVersion = "1.32"
     public static String jakartaTransactionVersion = "1.3.3"
     public static String jakartaServletVersion = "4.0.4"
@@ -41,8 +44,8 @@ class Deps {
     public static String mysqlVersion = "8.2.0"
     public static String mssqlVersion = "12.6.5.jre11"
     public static String oracleVersion = "23.26.0.0.0"
-    public static String postgresqlVersion = "42.7.8"
-    public static String lombokVersion = "1.18.24"
+    public static String postgresqlVersion = "42.7.11"
+    public static String lombokVersion = "1.18.30"
 
     public static String narayanaVersion = "5.10.6.Final"
     public static String jaxbVersion = "2.3.1"
@@ -51,8 +54,7 @@ class Deps {
 
     // extensions versions
     public static String hazelcastVersion = "5.3.5"
-    //Last version compatible with hibernate 5
-    public static String hazelcastHibernateVersion = "2.1.1"
+    public static String jcacheVersion = "1.0.0"
     // javax.persistence-api used by hibernate
     public static String javaxPersistenceApiVersion = "2.2"
 
@@ -88,7 +90,6 @@ class Deps {
     public static String systemRulesVersion = "1.19.0"
     public static String systemLambdaVersion = "1.2.0"
     public static String concurrentUnitVersion = "0.4.6"
-    public static String junitQuickCheck = "0.9.1"
     public static String jettyVersion = "9.4.9.v20180320"
     public static String jbossLoggingVersion = "3.1.3.GA"
     public static String commonsExecVersion = "1.3"

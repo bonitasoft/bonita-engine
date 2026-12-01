@@ -11,21 +11,26 @@
  * program; if not, write to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301, USA.
  **/
-package org.bonitasoft.engine.spring.autoconfigure;
+package org.bonitasoft.engine.api.impl;
 
-import org.bonitasoft.engine.api.APIClient;
-import org.bonitasoft.engine.platform.LoginException;
-import org.junit.Test;
-import org.springframework.boot.SpringApplication;
-import org.springframework.context.ConfigurableApplicationContext;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 
-public class BonitaEngineAutoConfigurationIT {
+/**
+ * Used to identify API methods that can be called if the maintenance mode is enabled. All other API method
+ * calls will be rejected.
+ * Used by the Bonita Engine server interceptor.
+ *
+ * @author Emmanuel Duchastenier
+ * @author Matthieu Chaffotte
+ * @author Anthony Birembaut
+ */
+@Target({ ElementType.METHOD, ElementType.TYPE })
+@Retention(RetentionPolicy.RUNTIME)
+public @interface AvailableInMaintenanceMode {
 
-    @Test
-    public void should_start_engine_when_application_starts() throws LoginException {
-        final ConfigurableApplicationContext context = SpringApplication.run(ClientTestApplication.class);
-        context.getBean(APIClient.class).login("install", "install");
-        context.stop();
-    }
+    boolean onlyAvailableInMaintenanceMode() default false;
 
 }

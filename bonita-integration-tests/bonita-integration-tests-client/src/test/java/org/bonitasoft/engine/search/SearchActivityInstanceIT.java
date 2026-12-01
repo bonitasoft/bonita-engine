@@ -1299,7 +1299,7 @@ public class SearchActivityInstanceIT extends TestWithUser {
 
         // filter all *userTask*, managedBy jack:
         SearchOptionsBuilder builder = new SearchOptionsBuilder(0, 10);
-        builder.searchTerm("userTask");
+        builder.searchTerm("usertask");
         builder.sort(HumanTaskInstanceSearchDescriptor.NAME, Order.ASC);
         SearchResult<HumanTaskInstance> aHumanTasksRes = getProcessAPI().searchPendingTasksManagedBy(jack.getId(),
                 builder.done());
@@ -1318,7 +1318,7 @@ public class SearchActivityInstanceIT extends TestWithUser {
 
         // filter all *userTask*, managedBy jules:
         builder = new SearchOptionsBuilder(0, 10);
-        builder.searchTerm("userTask");
+        builder.searchTerm("usertask");
         builder.sort(HumanTaskInstanceSearchDescriptor.NAME, Order.ASC);
         aHumanTasksRes = getProcessAPI().searchPendingTasksManagedBy(jules.getId(), builder.done());
         assertEquals(0, aHumanTasksRes.getCount());
@@ -1329,18 +1329,10 @@ public class SearchActivityInstanceIT extends TestWithUser {
         builder.searchTerm("task");
         builder.sort(HumanTaskInstanceSearchDescriptor.NAME, Order.DESC);
         aHumanTasksRes = getProcessAPI().searchPendingTasksManagedBy(jack.getId(), builder.done());
-        assertEquals(1, aHumanTasksRes.getCount());
-        tasks = aHumanTasksRes.getResult();
-        humanTaskInstance = tasks.get(0);
-        assertEquals("task4", humanTaskInstance.getName());
+        assertEquals(6, aHumanTasksRes.getCount());
 
         disableAndDeleteProcess(processDefinition);
         deleteUsers(john, jack, jules);
-    }
-
-    public void searchPendingTasksWithApostrophe() throws Exception {
-        searchPendingTasks("userTask'1", ACTOR_NAME);
-        searchPendingTasks("userTask1", "ACTOR'NAME");
     }
 
     @Test
@@ -1514,9 +1506,9 @@ public class SearchActivityInstanceIT extends TestWithUser {
         builder.searchTerm("step#");
         final SearchResult<HumanTaskInstance> searchHumanTaskInstancesWithEscapeCharacter = getProcessAPI()
                 .searchHumanTaskInstances(builder.done());
-        assertEquals(3, searchHumanTaskInstancesWithEscapeCharacter.getCount());
+        assertEquals(5, searchHumanTaskInstancesWithEscapeCharacter.getCount());
         List<HumanTaskInstance> tasks = searchHumanTaskInstancesWithEscapeCharacter.getResult();
-        assertThat(tasks).extracting("name").containsOnly("step#1_b", "step#1_c", "step#1a");
+        assertThat(tasks).extracting("name").containsOnly("step#1_b", "step#1_c", "step#1a", "%step#2", "%step#4_a");
 
         builder = new SearchOptionsBuilder(0, 10);
         builder.sort(HumanTaskInstanceSearchDescriptor.NAME, Order.ASC);

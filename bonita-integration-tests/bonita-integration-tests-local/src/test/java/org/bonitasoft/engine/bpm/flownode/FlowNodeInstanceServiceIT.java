@@ -13,24 +13,36 @@
  **/
 package org.bonitasoft.engine.bpm.flownode;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.ToIntFunction;
 
 import org.bonitasoft.engine.bpm.CommonBPMServicesTest;
 import org.bonitasoft.engine.builder.BuilderFactory;
 import org.bonitasoft.engine.commons.exceptions.SBonitaException;
 import org.bonitasoft.engine.core.process.definition.model.SGatewayType;
 import org.bonitasoft.engine.core.process.instance.api.ActivityInstanceService;
+import org.bonitasoft.engine.core.process.instance.model.SFlowElementsContainerType;
 import org.bonitasoft.engine.core.process.instance.model.SFlowNodeInstance;
 import org.bonitasoft.engine.core.process.instance.model.SGatewayInstance;
+import org.bonitasoft.engine.core.process.instance.model.SMultiInstanceActivityInstance;
 import org.bonitasoft.engine.core.process.instance.model.SPendingActivityMapping;
 import org.bonitasoft.engine.core.process.instance.model.SProcessInstance;
 import org.bonitasoft.engine.core.process.instance.model.SUserTaskInstance;
 import org.bonitasoft.engine.core.process.instance.model.builder.SGatewayInstanceBuilderFactory;
 import org.bonitasoft.engine.core.process.instance.model.builder.event.SStartEventInstanceBuilderFactory;
+import org.bonitasoft.engine.lock.BonitaLock;
+import org.bonitasoft.engine.lock.LockService;
 import org.bonitasoft.engine.persistence.FilterOption;
 import org.bonitasoft.engine.persistence.OrderByOption;
 import org.bonitasoft.engine.persistence.OrderByType;
@@ -178,6 +190,240 @@ public class FlowNodeInstanceServiceIT extends CommonBPMServicesTest {
         activityInstanceService.deleteAllPendingMappings();
         activityInstanceService.deleteFlowNodeInstance(step1);
         getTransactionService().complete();
+    }
+
+    @Test
+    public void lastUpdateDate_should_be_persisted_when_modifying_flowNode() throws Exception {
+        // given: create a user task
+        long flowNodeDefinitionId = 12355467L;
+        long processDefinitionId = 123445566L;
+        long rootProcessInstanceID = 7754L;
+        long actorId = 5589L;
+        SUserTaskInstance task = createSUserTaskInstance("taskWithLastUpdateDate", flowNodeDefinitionId, -1,
+                processDefinitionId, rootProcessInstanceID, actorId);
+
+        // Verify initial lastUpdateDate is set during creation
+        getTransactionService().begin();
+        SFlowNodeInstance initialTask = activityInstanceService.getFlowNodeInstance(task.getId());
+        long initialLastUpdateDate = initialTask.getLastUpdateDate();
+        getTransactionService().complete();
+
+        assertThat(initialLastUpdateDate).as("Initial lastUpdateDate should be > 0").isGreaterThan(0);
+
+        // Wait a bit to ensure timestamp difference
+        Thread.sleep(10);
+
+        // when: modify the flow node using setExecuting
+        getTransactionService().begin();
+        SFlowNodeInstance taskToModify = activityInstanceService.getFlowNodeInstance(task.getId());
+        activityInstanceService.setExecuting(taskToModify);
+        getTransactionService().complete();
+
+        // then: re-fetch from database and verify lastUpdateDate was updated
+        getTransactionService().begin();
+        SFlowNodeInstance updatedTask = activityInstanceService.getFlowNodeInstance(task.getId());
+        long updatedLastUpdateDate = updatedTask.getLastUpdateDate();
+        getTransactionService().complete();
+
+        assertThat(updatedLastUpdateDate).as("Updated lastUpdateDate should be > 0").isGreaterThan(0);
+        assertThat(updatedLastUpdateDate).as("lastUpdateDate should be updated after modification")
+                .isGreaterThanOrEqualTo(initialLastUpdateDate);
+
+        // clean-up:
+        getTransactionService().begin();
+        activityInstanceService.deleteFlowNodeInstance(updatedTask);
+        getTransactionService().complete();
+    }
+
+    @Test
+    public void lastUpdateDate_should_be_persisted_when_assigning_humanTask_with_strict_query() throws Exception {
+        // given: create a user task
+        long flowNodeDefinitionId = 12355467L;
+        long processDefinitionId = 123445566L;
+        long rootProcessInstanceID = 7754L;
+        long actorId = 5589L;
+        SUserTaskInstance task = createSUserTaskInstance("taskForAssignment", flowNodeDefinitionId, -1,
+                processDefinitionId, rootProcessInstanceID, actorId);
+
+        // Verify initial lastUpdateDate is set during creation
+        getTransactionService().begin();
+        SFlowNodeInstance initialTask = activityInstanceService.getFlowNodeInstance(task.getId());
+        long initialLastUpdateDate = initialTask.getLastUpdateDate();
+        getTransactionService().complete();
+
+        assertThat(initialLastUpdateDate).as("Initial lastUpdateDate should be > 0").isGreaterThan(0);
+
+        // Wait a bit to ensure timestamp difference
+        Thread.sleep(10);
+
+        // when: assign the task using assignHumanTaskIfNotAssigned (uses updateStrictHuman query)
+        long userId = 12345L;
+        getTransactionService().begin();
+        activityInstanceService.assignHumanTaskIfNotAssigned(task.getId(), userId);
+        getTransactionService().complete();
+
+        // then: re-fetch from database and verify lastUpdateDate was updated
+        getTransactionService().begin();
+        SFlowNodeInstance assignedTask = activityInstanceService.getFlowNodeInstance(task.getId());
+        long assignedLastUpdateDate = assignedTask.getLastUpdateDate();
+        long assigneeId = ((SUserTaskInstance) assignedTask).getAssigneeId();
+        getTransactionService().complete();
+
+        assertThat(assigneeId).as("Assignee should be set").isEqualTo(userId);
+        assertThat(assignedLastUpdateDate).as("Assigned lastUpdateDate should be > 0").isGreaterThan(0);
+        assertThat(assignedLastUpdateDate).as("lastUpdateDate should be updated after assignment")
+                .isGreaterThanOrEqualTo(initialLastUpdateDate);
+
+        // clean-up:
+        getTransactionService().begin();
+        activityInstanceService.deleteFlowNodeInstance(assignedTask);
+        getTransactionService().complete();
+    }
+
+    // Thread-safety tests for the multi-instance counter updates. Verify that atomic SQL
+    // (SET counter = counter + :n) prevents lost updates both without the process instance
+    // lock and with it (the production Lock → Tx → Work pattern).
+
+    @Test
+    public void concurrent_addMultiInstanceNumberOfCompletedActivities_without_lock_should_not_lose_updates()
+            throws Exception {
+        runConcurrentMiCounterTest(
+                "miActivity", /* useLock */ false,
+                (svc, mi) -> svc.addMultiInstanceNumberOfCompletedActivities(mi, 1),
+                SMultiInstanceActivityInstance::getNumberOfCompletedInstances,
+                "completions");
+    }
+
+    @Test
+    public void concurrent_addMultiInstanceNumberOfTerminatedActivities_without_lock_should_not_lose_updates()
+            throws Exception {
+        runConcurrentMiCounterTest(
+                "miActivityTerminated", /* useLock */ false,
+                (svc, mi) -> svc.addMultiInstanceNumberOfTerminatedActivities(mi, 1),
+                SMultiInstanceActivityInstance::getNumberOfTerminatedInstances,
+                "terminations");
+    }
+
+    @Test
+    public void concurrent_addMultiInstanceNumberOfCompletedActivities_with_lock_should_not_lose_updates()
+            throws Exception {
+        runConcurrentMiCounterTest(
+                "miActivityLockedCompleted", /* useLock */ true,
+                (svc, mi) -> svc.addMultiInstanceNumberOfCompletedActivities(mi, 1),
+                SMultiInstanceActivityInstance::getNumberOfCompletedInstances,
+                "completions");
+    }
+
+    @Test
+    public void concurrent_addMultiInstanceNumberOfTerminatedActivities_with_lock_should_not_lose_updates()
+            throws Exception {
+        runConcurrentMiCounterTest(
+                "miActivityLockedTerminated", /* useLock */ true,
+                (svc, mi) -> svc.addMultiInstanceNumberOfTerminatedActivities(mi, 1),
+                SMultiInstanceActivityInstance::getNumberOfTerminatedInstances,
+                "terminations");
+    }
+
+    private void runConcurrentMiCounterTest(
+            final String activityName,
+            final boolean useLock,
+            final MiCounterOp op,
+            final ToIntFunction<SMultiInstanceActivityInstance> counterGetter,
+            final String counterLabel) throws Exception {
+        final int threadCount = 50;
+
+        final SProcessInstance processInstance = createSProcessInstance();
+        try {
+            final SMultiInstanceActivityInstance miActivity = createMultiInstanceActivity(
+                    activityName, processInstance, threadCount);
+
+            final LockService lockService = useLock ? getServiceAccessor().getLockService() : null;
+            final String objectType = SFlowElementsContainerType.PROCESS.name();
+            final List<Throwable> errors = new CopyOnWriteArrayList<>();
+            final CyclicBarrier barrier = new CyclicBarrier(threadCount);
+            final CountDownLatch done = new CountDownLatch(threadCount);
+            final ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+            final long sessionId = getSessionAccessor().getSessionId();
+            final long tenantId = getDefaultTenantId();
+
+            for (int i = 0; i < threadCount; i++) {
+                executor.submit(() -> {
+                    try {
+                        getSessionAccessor().setSessionInfo(sessionId, tenantId);
+                        barrier.await(30, TimeUnit.SECONDS);
+
+                        final BonitaLock lock = useLock
+                                ? lockService.lock(processInstance.getId(), objectType, tenantId)
+                                : null;
+                        try {
+                            getTransactionService().begin();
+                            try {
+                                final SMultiInstanceActivityInstance freshMi = (SMultiInstanceActivityInstance) activityInstanceService
+                                        .getFlowNodeInstance(miActivity.getId());
+                                op.apply(activityInstanceService, freshMi);
+                                getTransactionService().complete();
+                            } catch (final Exception e) {
+                                getTransactionService().setRollbackOnly();
+                                getTransactionService().complete();
+                                throw e;
+                            }
+                        } finally {
+                            if (useLock) {
+                                lockService.unlock(lock, tenantId);
+                            }
+                        }
+                    } catch (final Throwable t) {
+                        errors.add(t);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+
+            done.await(60, TimeUnit.SECONDS);
+            executor.shutdown();
+            executor.awaitTermination(10, TimeUnit.SECONDS);
+
+            assertThat(errors).as("Unexpected errors in worker threads").isEmpty();
+
+            getTransactionService().begin();
+            final SMultiInstanceActivityInstance result = (SMultiInstanceActivityInstance) activityInstanceService
+                    .getFlowNodeInstance(miActivity.getId());
+            getTransactionService().complete();
+
+            assertThat(counterGetter.applyAsInt(result))
+                    .as("All %d %s should be counted", threadCount, counterLabel)
+                    .isEqualTo(threadCount);
+            assertThat(result.getNumberOfActiveInstances())
+                    .as("Active instances should reach 0")
+                    .isEqualTo(0);
+        } finally {
+            deleteSProcessInstance(processInstance);
+        }
+    }
+
+    @FunctionalInterface
+    private interface MiCounterOp {
+
+        void apply(ActivityInstanceService svc, SMultiInstanceActivityInstance mi) throws SBonitaException;
+    }
+
+    private SMultiInstanceActivityInstance createMultiInstanceActivity(
+            final String name, final SProcessInstance processInstance, final int numberOfActiveInstances)
+            throws SBonitaException {
+        final SMultiInstanceActivityInstance miActivity = new SMultiInstanceActivityInstance(
+                name, 1L, processInstance.getId(), processInstance.getId(),
+                1L, processInstance.getId(), false);
+        miActivity.setNumberOfActiveInstances(numberOfActiveInstances);
+        miActivity.setLoopCardinality(numberOfActiveInstances);
+        miActivity.setStateId(28); // EXECUTING state
+        miActivity.setLogicalGroup(3, processInstance.getId()); // parent process instance
+
+        getTransactionService().begin();
+        activityInstanceService.createActivityInstance(miActivity);
+        getTransactionService().complete();
+
+        return miActivity;
     }
 
 }
