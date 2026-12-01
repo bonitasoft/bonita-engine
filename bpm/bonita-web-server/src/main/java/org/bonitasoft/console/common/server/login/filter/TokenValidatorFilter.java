@@ -28,7 +28,6 @@ import javax.servlet.ServletRequestWrapper;
 import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 
 import org.apache.commons.fileupload.FileItemIterator;
 import org.apache.commons.fileupload.FileItemStream;
@@ -44,6 +43,11 @@ import org.slf4j.LoggerFactory;
  */
 public class TokenValidatorFilter extends ExcludingPatternFilter {
 
+    /**
+     * Request attribute set to {@link Boolean#TRUE} by the OIDC filter when it verified the bearer token of the
+     * request. It exempts that request from the CSRF check on every pass (forward to /APIToolkit included), and no
+     * other request.
+     */
     public static final String BEARER_HEADER_VERIFIED_ATTRIBUTE = "bearerVerified";
 
     private static final String CSRF_TOKEN_PARAM = "CSRFToken";
@@ -75,7 +79,7 @@ public class TokenValidatorFilter extends ExcludingPatternFilter {
         HttpServletRequest httpServletRequest = (HttpServletRequest) request;
         HttpServletResponse httpServletResponse = (HttpServletResponse) response;
         if (isCsrfProtectionEnabled() && !isSafeMethod(httpServletRequest.getMethod()) &&
-                !isBearerVerifiedRequest(httpServletRequest.getSession())) {
+                !isBearerVerifiedRequest(httpServletRequest)) {
             // wrapper created by this filter pass, if any: its copy of the body is deleted once the request is processed
             MultiReadHttpServletRequest bodyCopyOwner = null;
             try {
@@ -119,14 +123,9 @@ public class TokenValidatorFilter extends ExcludingPatternFilter {
         }
     }
 
-    protected boolean isBearerVerifiedRequest(HttpSession httpSession) {
-        boolean isBearerVerified = false;
-        Object bearerSessionAttribute = httpSession.getAttribute(BEARER_HEADER_VERIFIED_ATTRIBUTE);
-        if (bearerSessionAttribute != null) {
-            isBearerVerified = Boolean.parseBoolean((String) bearerSessionAttribute);
-            httpSession.removeAttribute(BEARER_HEADER_VERIFIED_ATTRIBUTE);
-        }
-        return isBearerVerified;
+    protected boolean isBearerVerifiedRequest(HttpServletRequest httpRequest) {
+        // not removed once read: a request forwarded to /APIToolkit goes through this filter again
+        return Boolean.TRUE.equals(httpRequest.getAttribute(BEARER_HEADER_VERIFIED_ATTRIBUTE));
     }
 
     // protected for testing
