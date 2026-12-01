@@ -38,9 +38,9 @@ import org.springframework.web.multipart.commons.CommonsMultipartResolver;
 public class TokenValidatorFilter extends ExcludingPatternFilter {
 
     /**
-     * Request attribute set to {@link Boolean#TRUE} by the OIDC filter when it verified the bearer token of the
-     * request. It exempts that request from the CSRF check on every pass (forward to /APIToolkit included), and no
-     * other request.
+     * Request attribute set to {@link Boolean#TRUE} by the OIDC filter when the request runs as the user of its
+     * verified bearer token. It exempts that request from the CSRF check on every pass (forward to /APIToolkit
+     * included), and no other request.
      */
     public static final String BEARER_HEADER_VERIFIED_ATTRIBUTE = "bearerVerified";
 
