@@ -16,6 +16,7 @@ package org.bonitasoft.livingapps;
 import org.bonitasoft.engine.api.ApplicationAPI;
 import org.bonitasoft.engine.api.PageAPI;
 import org.bonitasoft.engine.api.ProfileAPI;
+import org.bonitasoft.engine.business.application.Application;
 import org.bonitasoft.engine.business.application.ApplicationNotFoundException;
 import org.bonitasoft.livingapps.exception.CreationException;
 import org.bonitasoft.livingapps.menu.MenuFactory;
@@ -35,12 +36,15 @@ public class ApplicationModelFactory {
 
     public ApplicationModel createApplicationModel(final String applicationToken) throws CreationException {
         try {
-            var application = applicationApi.getApplicationByToken(applicationToken);
+            var application = applicationApi.getIApplicationByToken(applicationToken);
+            if (!(application instanceof Application)) {
+                throw new CreationException("Only application links were found with name " + applicationToken);
+            }
             return new ApplicationModel(
                     applicationApi,
                     customPageApi,
                     profileApi,
-                    application,
+                    (Application) application,
                     new MenuFactory(applicationApi));
         } catch (final ApplicationNotFoundException e) {
             throw new CreationException("Error while searching for the application " + applicationToken, e);

@@ -8,6 +8,7 @@ dependencies {
     implementation libs.slf4jApi
     implementation libs.commonsIO
     implementation libs.jakartaServletApi
+    implementation libs.junit4
     implementation libs.springTest
     testImplementation libs.hamcrest
     testImplementation libs.mockitoCore

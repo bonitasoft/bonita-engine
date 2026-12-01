@@ -15,7 +15,6 @@ dependencies {
     api libs.commonsLang
     api libs.commonsText
     api libs.jaxbCodeModel
-    testImplementation libs.junit4
     testImplementation libs.assertj
     testImplementation libs.mockitoCore
     testImplementation libs.logback

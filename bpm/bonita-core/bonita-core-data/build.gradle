@@ -7,7 +7,6 @@ dependencies {
     api libs.commonsText
     api project(':services:bonita-cache')
     api project(':services:bonita-persistence')
-    testImplementation libs.junit4
     testImplementation libs.assertj
     testImplementation libs.mockitoCore
 }

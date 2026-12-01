@@ -14,54 +14,101 @@
 package org.bonitasoft.web.rest.server.api.bpm.process;
 
 import static java.util.Collections.EMPTY_MAP;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import static org.mockito.MockitoAnnotations.initMocks;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import org.bonitasoft.console.common.server.i18n.I18n;
+import org.bonitasoft.engine.bpm.process.ProcessDefinitionNotFoundException;
 import org.bonitasoft.web.rest.model.bpm.process.ProcessConnectorItem;
-import org.bonitasoft.web.rest.server.APITestWithMock;
+import org.bonitasoft.web.rest.server.BonitaRestAPIServlet;
 import org.bonitasoft.web.rest.server.datastore.bpm.process.ProcessConnectorDatastore;
+import org.bonitasoft.web.rest.server.datastore.bpm.process.ProcessDatastore;
 import org.bonitasoft.web.rest.server.framework.exception.APIFilterMandatoryException;
-import org.junit.Before;
-import org.junit.Test;
+import org.bonitasoft.web.toolkit.client.common.exception.api.APIItemNotFoundException;
+import org.bonitasoft.web.toolkit.client.data.APIID;
+import org.bonitasoft.web.toolkit.client.data.item.Item;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * @author Colin PUY
  */
 @SuppressWarnings("unchecked")
-public class APIProcessConnectorTest extends APITestWithMock {
+@ExtendWith(MockitoExtension.class)
+class APIProcessConnectorTest {
 
     @Mock
     private ProcessConnectorDatastore processConnectorDatastore;
 
     private APIProcessConnector apiProcessConnector;
 
-    @Before
-    public void initializeMocks() {
-        initMocks(this);
-
-        this.apiProcessConnector = spy(new APIProcessConnector());
-
-        doReturn(this.processConnectorDatastore).when(this.apiProcessConnector).defineDefaultDatastore();
+    @BeforeAll
+    static void initEnvironment() {
+        new BonitaRestAPIServlet();
+        I18n.getInstance();
     }
 
-    @Test(expected = APIFilterMandatoryException.class)
-    public void whenSearchingFilterProcessIdIsMandatory() throws Exception {
-        this.apiProcessConnector.search(0, 10, null, null, EMPTY_MAP);
+    @BeforeEach
+    void initializeMocks() {
+        apiProcessConnector = spy(new APIProcessConnector());
+        // lenient: only the search-with-valid-filter test reaches the default datastore;
+        // the mandatory-filter test throws before resolving it.
+        lenient().doReturn(processConnectorDatastore).when(apiProcessConnector).defineDefaultDatastore();
     }
 
     @Test
-    public void searchIsDoneWhenProcessIdFilterIsSet() throws Exception {
+    void search_should_require_process_id_filter() {
+        assertThatExceptionOfType(APIFilterMandatoryException.class)
+                .isThrownBy(() -> apiProcessConnector.search(0, 10, null, null, EMPTY_MAP));
+    }
+
+    @Test
+    void search_should_delegate_to_datastore_when_process_id_filter_is_set() {
         final Map<String, String> filters = new HashMap<>();
         filters.put(ProcessConnectorItem.ATTRIBUTE_PROCESS_ID, "1");
 
-        this.apiProcessConnector.search(0, 10, null, null, filters);
+        apiProcessConnector.search(0, 10, null, null, filters);
 
-        verify(this.processConnectorDatastore).search(0, 10, null, null, filters);
+        verify(processConnectorDatastore).search(0, 10, null, null, filters);
+    }
+
+    @Test
+    void fillDeploys_should_skip_process_deploy_when_process_no_longer_exists() {
+        // Given a connector whose process definition was deleted
+        final ProcessDatastore processDatastore = mock(ProcessDatastore.class);
+        doReturn(processDatastore).when(apiProcessConnector).getProcessDatastore();
+        final APIID deletedProcessId = APIID.makeAPIID(7L);
+        final ProcessConnectorItem item = mock(ProcessConnectorItem.class);
+        doReturn("7").when(item).getAttributeValue(ProcessConnectorItem.ATTRIBUTE_PROCESS_ID);
+        doReturn(deletedProcessId).when(item).getProcessId();
+
+        final List<String> deploys = List.of(ProcessConnectorItem.ATTRIBUTE_PROCESS_ID);
+
+        doThrow(new APIItemNotFoundException("process", deletedProcessId,
+                new ProcessDefinitionNotFoundException("process deleted")))
+                        .when(processDatastore).get(deletedProcessId);
+
+        // When the unresolvable process must not fail the whole connector list
+        assertThatCode(() -> apiProcessConnector.fillDeploys(item, deploys)).doesNotThrowAnyException();
+
+        // Then the process deploy is skipped (left empty)
+        verify(item, never()).setDeploy(eq(ProcessConnectorItem.ATTRIBUTE_PROCESS_ID), any(Item.class));
     }
 }

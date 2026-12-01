@@ -2,6 +2,7 @@ import org.bonitasoft.engine.gradle.PomUtils
 
 plugins {
     id "java-library"
+    id "bonita-docker-database"
 }
 
 dependencies {
@@ -22,12 +23,21 @@ dependencies {
     compileOnly libs.lombok
 
     testImplementation libs.assertj
-    testImplementation libs.junit4
     testImplementation libs.systemRules
-    testImplementation libs.postgresql
-    testImplementation libs.mysql
-    testImplementation libs.h2
 
+    // These 3 drivers are used for some specific tests:
+    testImplementation(libs.postgresql)
+    testImplementation(libs.mysql)
+    testImplementation(libs.h2)
+
+}
+
+// BonitaDataSourceInitializerIT runs on H2 with the unit tests, and on each vendor with the <vendor>DatabaseTest tasks
+databaseIntegrationTest {
+    include '**/*IT.class'
+    mysql { enabled = true }
+    oracle { enabled = true }
+    sqlserver { enabled = true }
 }
 
 tasks.register("sourcesJar", Jar) {

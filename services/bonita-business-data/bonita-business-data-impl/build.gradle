@@ -19,15 +19,11 @@ dependencies {
     annotationProcessor libs.lombok
     compileOnly libs.lombok
 
-    testImplementation libs.junit4
-    testImplementation libs.junit5api
-    testRuntimeOnly libs.junitJupiterEngine
-    testRuntimeOnly libs.junitVintageEngine
-    testImplementation libs.mockitoJunitJupiter
     testImplementation libs.assertj
     testImplementation libs.jsonUnitFluent
     testImplementation libs.jsonUnitAssertj
     testImplementation libs.mockitoCore
+    testImplementation libs.mockitoJunitJupiter
     testImplementation libs.logback
     testImplementation libs.narayanaJta
     testImplementation libs.springTest
@@ -35,13 +31,6 @@ dependencies {
     testImplementation testFixtures(project(':bpm:bonita-common'))
     testRuntimeOnly libs.tomcatDbcp
     testRuntimeOnly libs.h2
-    testRuntimeOnly libs.mysql
-    testRuntimeOnly libs.postgresql
-    testRuntimeOnly libs.msSqlServer
-}
-
-test {
-    useJUnitPlatform()
 }
 
 databaseIntegrationTest { includes '**/*IT.class' }

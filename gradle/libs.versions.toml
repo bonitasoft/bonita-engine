@@ -4,51 +4,50 @@ groovyVersion = "3.0.19"
 springVersion = "5.3.39"
 springSessionVersion = "2.7.4"
 springBootVersion = "2.7.18"
-commonsLangVersion = "3.20.0"
-bonitaArtifactsModelVersion = "1.0.1"
-bonitaSecurityVersion = "1.25.12"
+commonsLangVersion = "3.22.0"
+bonitaArtifactsModelVersion = "1.1.3"
+bonitaSecurityVersion = "1.26.4"
 commonsIOVersion = "2.17.0"
 commonsFileUploadVersion = "1.6.0"
 commonsBeanutilsVersion = "1.11.0"
 commonsCollectionsVersion = "4.4"
-tomcatVersion = "9.0.121"
-commonsCLIVersion = "1.4"
+tomcatVersion = "9.0.124"
+commonsCLIVersion = "1.8.0"
 commonsTextVersion = "1.15.0"
 commonsValidatorVersion = "1.10.1"
 semver4jVersion = "3.1.0"
 slf4jVersion = "1.7.36"
 # Attention, see PassingPropertiesJCacheRegionFactory javadoc if this version changes:
-hibernateVersion = "5.4.32.Final"
-# version used by hibernate 5.4.32.Final (MUST BE REMOVED WHEN HIBERNATE IS UPGRADED to 5.6+):
+hibernateVersion = "5.4.33"
+# version used by hibernate 5.4.33 (MUST BE REMOVED WHEN HIBERNATE IS UPGRADED to 5.6+):
 javassistVersion = "3.27.0-GA"
 # javax.persistence-api is used by hibernate:
 javaxPersistenceApiVersion = "2.2"
-jacksonBomVersion = "2.15.3"
+jacksonBomVersion = "2.22.4"
 jakartaTransactionVersion = "1.3.3"
 jakartaServletVersion = "4.0.4"
 # Keep this until all client projects have migrated to jakarta or it will break their builds !
 javaxServletVersion = "4.0.1"
-httpComponentsVersion = "4.5.13"
+httpComponentsVersion = "4.5.14"
 xstreamVersion = "1.4.21"
 ehCacheVersion = "2.10.10.24.8"
-eclipseCompilerVersion = "3.20.0"
+eclipseCompilerVersion = "3.38.0"
 jakartaActivationVersion = "1.2.2"
 quartzVersion = "2.3.2"
-micrometerVersion = "1.6.1"
+micrometerVersion = "1.13.15"
 # DB drivers:
 mysqlVersion = "8.2.0"
 msSqlServerVersion = "12.6.5.jre11"
-oracleVersion = "23.26.0.0.0"
-# Keep 42.7.12 for now: it prevents the PostgreSQL warnings "there is already a transaction in progress" raised with 42.7.13
-postgresqlVersion = "42.7.12"
+oracleVersion = "23.26.4.0.0"
+postgresqlVersion = "42.7.15"
 
 narayanaVersion = "5.10.6.Final"
 logbackVersion = "1.2.13"
 jaxbVersion = "2.3.1"
 javaxAnnotationsVersion = "1.3.2"
-hazelcastVersion = "5.3.5" # Also update http://www.hazelcast.com/schema/config/hazelcast-config-<VERSION>.xsd if needed
+hazelcastVersion = "5.7.0" # Also update http://www.hazelcast.com/schema/config/hazelcast-config-<VERSION>.xsd if needed
 jcacheVersion = "1.0.0"
-guavaVersion = "32.1.2-jre"
+guavaVersion = "33.8.0-jre"
 antlr4RuntimeVersion = "4.7.2"
 casClientCoreVersion = "4.0.4"
 jtidyVersion = "r938"
@@ -57,7 +56,7 @@ activemqVersion = "5.16.2"
 squigglyFilterJacksonVersion = "1.3.18"
 
 # bonita-web specific dependencies:
-jsonSimpleVersion = "1.1"
+jsonSimpleVersion = "1.1.1"
 urlrewritefilterVersion = "4.0.3"
 jakartaJstlVersion = "1.2.6"
 jakartaJstlApiVersion = "1.2.7"
@@ -70,9 +69,9 @@ woodstoxCoreVersion = "6.4.0"
 # subscription/bpm/bonita-web-server-sp package org.bonitasoft.console.common.server.auth.impl
 keycloakVersion = "21.1.2"
 xmlsecVersion = "2.2.6"
-bouncyCastleVersion = "1.85"
+bouncyCastleVersion = "1.86"
 spnegoVersion = "1.1.1"
-owaspHtmlSanitizerVersion = "20260102.1"
+owaspHtmlSanitizerVersion = "20261103.2"
 
 # Test dependency versions
 junit4Version = "4.13.2"
@@ -147,7 +146,6 @@ bonitaTestLicenses = { group = "org.bonitasoft.security", name = "test-licenses"
 guava = { group = "com.google.guava", name = "guava", version.ref = "guavaVersion" }
 antlr4Runtime = { group = "org.antlr", name = "antlr4-runtime", version.ref = "antlr4RuntimeVersion" }
 commonsLang = { group = "org.apache.commons", name = "commons-lang3", version.ref = "commonsLangVersion" }
-snakeyaml = "org.yaml:snakeyaml:1.32"
 commonsIO = { group = "commons-io", name = "commons-io", version.ref = "commonsIOVersion" }
 commonsFileUpload = { group = "commons-fileupload", name = "commons-fileupload", version.ref = "commonsFileUploadVersion" }
 commonsBeanUtils = { group = "commons-beanutils", name = "commons-beanutils", version.ref = "commonsBeanutilsVersion" }
@@ -192,13 +190,13 @@ micrometerRegistryPrometheus = { group = "io.micrometer", name = "micrometer-reg
 narayanaJta = { group = "org.jboss.narayana.jta", name = "narayana-jta", version.ref = "narayanaVersion" }
 jaxbCodeModel = { group = "org.glassfish.jaxb", name = "codemodel", version.ref = "jaxbVersion" }
 
-h2 = "com.h2database:h2:1.4.199"
+h2 = "com.h2database:h2:1.4.200"
 mysql = { group = "com.mysql", name = "mysql-connector-j", version.ref = "mysqlVersion" }
 msSqlServer = { group = "com.microsoft.sqlserver", name = "mssql-jdbc", version.ref = "msSqlServerVersion" }
 oracle = { group = "com.oracle.database.jdbc", name = "ojdbc11", version.ref = "oracleVersion" }
 postgresql = { group = "org.postgresql", name = "postgresql", version.ref = "postgresqlVersion" }
 
-lombok = "org.projectlombok:lombok:1.18.30"
+lombok = "org.projectlombok:lombok:1.18.32"
 
 logback = { group = "ch.qos.logback", name = "logback-classic", version.ref = "logbackVersion" }
 

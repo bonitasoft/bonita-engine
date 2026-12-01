@@ -13,8 +13,7 @@
  **/
 package org.bonitasoft.engine.business.data.impl;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.Serializable;
@@ -112,8 +111,8 @@ public class BusinessDataServiceImplTest {
 
     @Test
     public void isBusinessDataShouldBeFalse() {
-        final Object pojo = new Object();
-        assertThat(businessDataService.isBusinessData(pojo)).isFalse();
+        final Object pojoObject = new Object();
+        assertThat(businessDataService.isBusinessData(pojoObject)).isFalse();
     }
 
     @Test
@@ -123,23 +122,25 @@ public class BusinessDataServiceImplTest {
     }
 
     @Test
-    public void callJavaOperationShouldThrowExceptionWhenBusinessDataIsNull() {
-        assertThatThrownBy(
-                () -> businessDataService.callJavaOperation(null, pojo, "someMethod", String.class.getName()))
-                        .isInstanceOf(SBusinessDataNotFoundException.class);
+    public void callJavaOperationShouldThrowExceptionWhenBusinessDataIsNull() throws Exception {
+        assertThatExceptionOfType(SBusinessDataNotFoundException.class)
+                .isThrownBy(() -> businessDataService.callJavaOperation(null, pojo, "someMethod",
+                        String.class.getName()));
     }
 
     @Test
-    public void callJavaOperationShouldInvokeListMethod() throws Exception {
+    public void callJavaOperationShouldInvokeListMethod() {
         final List<Entity> entities = List.of(pojo);
-        businessDataService.callJavaOperation(entities, entities, "contains", Object.class.getName());
+        assertThatNoException()
+                .isThrownBy(() -> businessDataService.callJavaOperation(entities, entities, "contains",
+                        Object.class.getName()));
     }
 
     @Test
     public void callJavaOperationShouldThrowExceptionWhenNotAnEntity() {
-        assertThatThrownBy(
-                () -> businessDataService.callJavaOperation("not an entity", null, "getLengh", String.class.getName()))
-                        .isInstanceOf(SBusinessDataRepositoryException.class);
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.callJavaOperation("not an entity", null, "getLengh",
+                        String.class.getName()));
     }
 
     @Test
@@ -147,17 +148,17 @@ public class BusinessDataServiceImplTest {
         //given
         doThrow(SBusinessDataNotFoundException.class).when(businessDataReloader).reloadEntitySoftly(pojo);
 
-        //when then
-        assertThatThrownBy(
-                () -> businessDataService.callJavaOperation(pojo, pojo, "getName", String.class.getName()))
-                        .isInstanceOf(SBusinessDataNotFoundException.class);
+        //when - then
+        assertThatExceptionOfType(SBusinessDataNotFoundException.class)
+                .isThrownBy(() -> businessDataService.callJavaOperation(pojo, pojo, "getName",
+                        String.class.getName()));
     }
 
     @Test
     public void callJavaOperationShouldThrowExceptionWhenInvokeFails() {
-        assertThatThrownBy(
-                () -> businessDataService.callJavaOperation(pojo, pojo, "someMethod", String.class.getName()))
-                        .isInstanceOf(SBusinessDataRepositoryException.class);
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.callJavaOperation(pojo, pojo, "someMethod",
+                        String.class.getName()));
     }
 
     @Test
@@ -202,26 +203,25 @@ public class BusinessDataServiceImplTest {
 
         assertThat(pojoObject).as("should return object").isNotNull();
         assertThat(pojoObject.getCompositionEntity()).as("should have set entity").isEqualTo(compositionEntity);
-        verify(businessDataRepository, never()).findById(compositionEntity.getClass(),
-                compositionEntity.getPersistenceId());
+        verify(businessDataReloader, never()).reloadEntity(any(Entity.class));
     }
 
     @Test
     public void callJavaOperationShouldSetEntityAggregation() throws Exception {
         //given
-        final EntityPojo compositionEntity = new EntityPojo(2L);
+        final EntityPojo aggregationEntity = new EntityPojo(2L);
 
         doReturn(pojo).when(businessDataReloader).reloadEntitySoftly(pojo);
+        doReturn(aggregationEntity).when(businessDataReloader).reloadEntity(aggregationEntity);
 
         //when
-        final EntityPojo pojoObject = (EntityPojo) businessDataService.callJavaOperation(pojo, compositionEntity,
-                "setCompositionEntity",
+        final EntityPojo pojoObject = (EntityPojo) businessDataService.callJavaOperation(pojo, aggregationEntity,
+                "setAggregationEntity",
                 Entity.class.getName());
 
         assertThat(pojoObject).as("should return object").isNotNull();
-        assertThat(pojoObject.getCompositionEntity()).as("should have set entity").isEqualTo(compositionEntity);
-        verify(businessDataRepository, never()).findById(compositionEntity.getClass(),
-                compositionEntity.getPersistenceId());
+        assertThat(pojoObject.getAggregationEntity()).as("should have set entity").isEqualTo(aggregationEntity);
+        verify(businessDataReloader).reloadEntity(aggregationEntity);
     }
 
     @Test
@@ -317,14 +317,12 @@ public class BusinessDataServiceImplTest {
         final List<EntityPojo> entities = Arrays.asList(entity1, entity2);
         doReturn(EntityPojo.class).when(businessDataReloader).getEntityRealClass(entity2);
 
-        //when then
-        assertThatThrownBy(
-                () -> businessDataService.callJavaOperation(pojo, entities, "setAggregationEntities",
+        //when - then
+        assertThatExceptionOfType(SBusinessDataNotFoundException.class)
+                .isThrownBy(() -> businessDataService.callJavaOperation(pojo, entities, "setAggregationEntities",
                         List.class.getName()))
-                                .isInstanceOf(SBusinessDataNotFoundException.class)
-                                .hasMessageContaining(
-                                        "Forbidden instance of " + EntityPojo.class.getName() + " found. " +
-                                                "It is only possible to reference persisted instances in an aggregation relation.");
+                .withMessage("Forbidden instance of " + EntityPojo.class.getName() + " found. " +
+                        "It is only possible to reference persisted instances in an aggregation relation.");
     }
 
     @Test
@@ -408,8 +406,8 @@ public class BusinessDataServiceImplTest {
 
     @Test
     public void should_loadClass_throw_exception() {
-        assertThatThrownBy(() -> businessDataService.loadClass("not a class"))
-                .isInstanceOf(SBusinessDataRepositoryException.class);
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.loadClass("not a class"));
     }
 
     @Test
@@ -433,10 +431,10 @@ public class BusinessDataServiceImplTest {
         doThrow(SBusinessDataRepositorySerializationException.class).when(jsonEntitySerializer).serializeEntity(pojo,
                 PARAMETER_BUSINESSDATA_CLASS_URI_VALUE);
 
-        //when then
-        assertThatThrownBy(() -> businessDataService.getJsonEntity(pojo.getClass().getName(), pojo.getPersistenceId(),
-                PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
-                        .isInstanceOf(SBusinessDataRepositoryException.class);
+        //when then exception
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.getJsonEntity(pojo.getClass().getName(), pojo.getPersistenceId(),
+                        PARAMETER_BUSINESSDATA_CLASS_URI_VALUE));
     }
 
     @Test
@@ -563,13 +561,11 @@ public class BusinessDataServiceImplTest {
         final BusinessObjectModel businessObjectModel = getBusinessObjectModel(entity);
         doReturn(businessObjectModel).when(businessDataModelRepository).getBusinessObjectModel();
 
-        //when then
-        assertThatThrownBy(
-                () -> businessDataService.getJsonQueryEntities(entity.getClass().getName(), "wrongQuery", parameters,
-                        0, 10, PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
-                                .isInstanceOf(SBusinessDataRepositoryException.class)
-                                .hasMessageContaining("unable to get query wrongQuery for business object "
-                                        + EntityPojo.class.getName());
+        //when then exception
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.getJsonQueryEntities(entity.getClass().getName(), "wrongQuery",
+                        parameters, 0, 10, PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
+                .withMessage("unable to get query wrongQuery for business object " + EntityPojo.class.getName());
     }
 
     @Test
@@ -585,7 +581,6 @@ public class BusinessDataServiceImplTest {
         doReturn(entity.getClass()).when(businessDataService).loadClass(entity.getClass().getName());
         final BusinessObjectModel businessObjectModel = getBusinessObjectModel(entity);
         doReturn(businessObjectModel).when(businessDataModelRepository).getBusinessObjectModel();
-        //        Query findQuery=new Query("find","query");
         Query countQuery = new Query("countForFind", "query", Long.class.getName());
         doReturn(countQuery).when(countQueryProvider).getCountQueryDefinition(any(BusinessObject.class),
                 any(Query.class));
@@ -623,15 +618,12 @@ public class BusinessDataServiceImplTest {
         final BusinessObjectModel businessObjectModel = getBusinessObjectModel(entity);
         doReturn(businessObjectModel).when(businessDataModelRepository).getBusinessObjectModel();
 
-        //when then
-        assertThatThrownBy(
-                () -> businessDataService.getJsonQueryEntities(entity.getClass().getName(), "query", null, 0, 10,
-                        PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
-                                .isInstanceOf(SBusinessDataRepositoryException.class)
-                                .hasMessageContaining("parameter(s) are missing for query named query :")
-                                .hasMessageContaining(PARAMETER_INTEGER)
-                                .hasMessageContaining(PARAMETER_STRING)
-                                .hasMessageContaining(PARAMETER_LONG);
+        //when then exception
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.getJsonQueryEntities(entity.getClass().getName(), "query", null,
+                        0, 10, PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
+                .withMessageContainingAll("parameter(s) are missing for query named query :", PARAMETER_INTEGER,
+                        PARAMETER_STRING, PARAMETER_LONG);
     }
 
     private BusinessObjectModel getBusinessObjectModel(final EntityPojo entity) {
@@ -687,9 +679,9 @@ public class BusinessDataServiceImplTest {
         when(jsonEntitySerializer.serializeEntities(pojos, PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
                 .thenThrow(new SBusinessDataRepositorySerializationException("exception"));
 
-        assertThatThrownBy(() -> businessDataService.getJsonEntities(EntityPojo.class.getName(), identifiers,
-                PARAMETER_BUSINESSDATA_CLASS_URI_VALUE))
-                        .isInstanceOf(SBusinessDataRepositoryException.class);
+        assertThatExceptionOfType(SBusinessDataRepositoryException.class)
+                .isThrownBy(() -> businessDataService.getJsonEntities(EntityPojo.class.getName(), identifiers,
+                        PARAMETER_BUSINESSDATA_CLASS_URI_VALUE));
     }
 
 }

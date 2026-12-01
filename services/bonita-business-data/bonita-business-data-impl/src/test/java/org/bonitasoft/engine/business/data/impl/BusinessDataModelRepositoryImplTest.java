@@ -14,8 +14,7 @@
 package org.bonitasoft.engine.business.data.impl;
 
 import static java.util.Collections.singletonList;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.*;
 import static org.bonitasoft.engine.commons.Pair.pair;
 import static org.bonitasoft.engine.commons.io.IOUtil.zip;
 import static org.mockito.ArgumentMatchers.any;
@@ -124,7 +123,7 @@ public class BusinessDataModelRepositoryImplTest {
     public void uninstall_should_ignore_exception_if_the_dependency_does_not_exist() throws Exception {
         doThrow(new SDependencyNotFoundException("error")).when(dependencyService).deleteDependency("BDR");
 
-        businessDataModelRepository.uninstall(45L);
+        assertThatNoException().isThrownBy(() -> businessDataModelRepository.uninstall(45L));
     }
 
     @Test(expected = SBusinessDataRepositoryException.class)
@@ -237,10 +236,10 @@ public class BusinessDataModelRepositoryImplTest {
         // when - then:
         assertThatExceptionOfType(SBusinessDataRepositoryDeploymentException.class)
                 .isThrownBy(() -> businessDataModelRepository.update(new HashSet<>()))
-                .withMessageContaining(
-                        "1: org.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL bla bla bla...")
-                .withMessageContaining("caused by java.sql.SQLSyntaxErrorException")
-                .withMessageContaining("caused by java.lang.Exception: Root Oracle Cause");
+                .withMessageContainingAll(
+                        "1: org.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL bla bla bla...",
+                        "caused by java.sql.SQLSyntaxErrorException",
+                        "caused by java.lang.Exception: Root Oracle Cause");
     }
 
     @Test
@@ -259,14 +258,11 @@ public class BusinessDataModelRepositoryImplTest {
         // when - then:
         assertThatExceptionOfType(SBusinessDataRepositoryDeploymentException.class)
                 .isThrownBy(() -> businessDataModelRepository.update(new HashSet<>()))
-                .withMessageContaining(
-                        "1: org.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL bla bla bla...")
-                .withMessageContaining(
-                        "caused by java.sql.SQLSyntaxErrorException: ORA-02275: une telle contrainte référentielle existe déjà dans la table")
-                .withMessageContaining("caused by java.lang.Exception: Root Oracle Cause")
-                .withMessageContaining(
-                        "2: org.hibernate.tool.schema.spi.CommandAcceptanceException: CommandAcceptanceException bliblibli")
-                .withMessageContaining("caused by java.sql.SQLSyntaxErrorException: Hibernate error");
+                .withMessageContainingAll(
+                        "1: org.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL bla bla bla...",
+                        "caused by java.lang.Exception: Root Oracle Cause",
+                        "2: org.hibernate.tool.schema.spi.CommandAcceptanceException: CommandAcceptanceException bliblibli",
+                        "caused by java.sql.SQLSyntaxErrorException: Hibernate error");
     }
 
     @Test

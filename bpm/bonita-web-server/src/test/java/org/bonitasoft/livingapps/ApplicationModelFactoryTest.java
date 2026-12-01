@@ -16,9 +16,10 @@ package org.bonitasoft.livingapps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 import org.bonitasoft.engine.api.ApplicationAPI;
-import org.bonitasoft.engine.business.application.Application;
+import org.bonitasoft.engine.business.application.ApplicationLink;
 import org.bonitasoft.engine.business.application.ApplicationNotFoundException;
 import org.bonitasoft.engine.business.application.impl.ApplicationImpl;
 import org.bonitasoft.engine.business.application.impl.ApplicationPageImpl;
@@ -41,7 +42,14 @@ public class ApplicationModelFactoryTest {
 
     @Test(expected = CreationException.class)
     public void should_throw_create_error_exception_when_search_fail() throws Exception {
-        given(applicationApi.getApplicationByToken(any(String.class))).willThrow(ApplicationNotFoundException.class);
+        given(applicationApi.getIApplicationByToken(any(String.class))).willThrow(ApplicationNotFoundException.class);
+
+        factory.createApplicationModel("foo");
+    }
+
+    @Test(expected = CreationException.class)
+    public void should_throw_create_error_exception_when_only_application_link_is_found() throws Exception {
+        given(applicationApi.getIApplicationByToken(any(String.class))).willReturn(mock(ApplicationLink.class));
 
         factory.createApplicationModel("foo");
     }
@@ -50,7 +58,7 @@ public class ApplicationModelFactoryTest {
     public void should_return_application_found() throws Exception {
         final ApplicationImpl application = new ApplicationImpl("foobar", "1.0", "bazqux");
         application.setId(3);
-        given(applicationApi.getApplicationByToken(any(String.class))).willReturn((Application) application);
+        given(applicationApi.getIApplicationByToken(any(String.class))).willReturn(application);
         given(applicationApi.getApplicationHomePage(3)).willReturn(new ApplicationPageImpl(1, 1, "home"));
 
         final ApplicationModel model = factory.createApplicationModel("foo");
