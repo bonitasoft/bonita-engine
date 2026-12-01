@@ -72,6 +72,12 @@ public class AuthenticationAuditLogger {
     static final String OUTCOME_FAILURE = "failure";
     static final String REASON_LOCKED_OUT = "locked_out";
 
+    /**
+     * Reason of the logout of a session ended because a request carrying the access token of another user came with
+     * its session cookie.
+     */
+    public static final String REASON_REPLACED_BY_BEARER = "replaced_by_bearer";
+
     static final int MAX_USER_NAME_LENGTH = 256;
     static final int MAX_AUTH_PROVIDER_LENGTH = 256;
     static final int MAX_USER_AGENT_LENGTH = 512;
@@ -181,7 +187,22 @@ public class AuthenticationAuditLogger {
      */
     public void loggedOut(final HttpServletRequest request, final String userName, final String authMethod,
             final String authProvider, final long sessionId) {
-        log(request, ACTION_LOGOUT, OUTCOME_SUCCESS, null, userName, authMethod, authProvider, sessionId);
+        loggedOut(request, userName, authMethod, authProvider, sessionId, null);
+    }
+
+    /**
+     * Logs a logout.
+     *
+     * @param request the HTTP request that performed the logout
+     * @param userName the name of the logged-out user
+     * @param authMethod the authentication method of the login
+     * @param authProvider the identity provider of the login, or null
+     * @param sessionId the id of the closed session, hashed in the event to pair it with the login
+     * @param reason why the session was ended for its user (e.g. {@link #REASON_REPLACED_BY_BEARER}), or null
+     */
+    public void loggedOut(final HttpServletRequest request, final String userName, final String authMethod,
+            final String authProvider, final long sessionId, final String reason) {
+        log(request, ACTION_LOGOUT, OUTCOME_SUCCESS, reason, userName, authMethod, authProvider, sessionId);
     }
 
     void log(final HttpServletRequest request, final String action, final String outcome, final String reason,
