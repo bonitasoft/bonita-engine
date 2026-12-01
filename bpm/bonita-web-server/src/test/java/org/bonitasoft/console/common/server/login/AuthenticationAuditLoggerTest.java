@@ -310,6 +310,24 @@ class AuthenticationAuditLoggerTest {
     }
 
     @Test
+    void loggedOut_should_log_the_reason_of_a_session_ended_for_its_user() throws Exception {
+        auditLogger.loggedOut(request, "walter.bates", "oidc", "google", 42L,
+                AuthenticationAuditLogger.REASON_REPLACED_BY_BEARER);
+
+        final JsonNode event = loggedEvent();
+        assertThat(event.path("event").path("action").asText()).isEqualTo("logout");
+        assertThat(event.path("event").path("reason").asText()).isEqualTo("replaced_by_bearer");
+        assertThat(event.path("session").path("id_hash").asText()).isEqualTo(AuthenticationAuditLogger.hash(42L));
+    }
+
+    @Test
+    void loggedOut_should_log_no_reason_for_a_logout_of_its_user() throws Exception {
+        auditLogger.loggedOut(request, "walter.bates", "oidc", "google", 42L);
+
+        assertThat(loggedEvent().path("event").has("reason")).isFalse();
+    }
+
+    @Test
     void loggedOut_should_log_the_identity_provider_of_the_login() throws Exception {
         auditLogger.loggedOut(request, "walter.bates", "oidc", "google", 42L);
 
