@@ -23,6 +23,8 @@ import java.util.Properties;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
+import javax.annotation.PreDestroy;
+
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.bonitasoft.engine.commons.ClassReflector;
@@ -67,6 +69,7 @@ public class HibernatePersistenceService implements PersistenceService {
 
     private final Map<String, String> classAliasMappings;
 
+    @Getter // for testing purposes
     private final Map<String, String> cacheQueries;
 
     private final List<Class<? extends PersistentObject>> classMapping;
@@ -183,6 +186,18 @@ public class HibernatePersistenceService implements PersistenceService {
             return query.executeUpdate();
         } catch (final HibernateException he) {
             throw new SPersistenceException(he);
+        }
+    }
+
+    @Override
+    public void refresh(final PersistentObject entity) throws SPersistenceException {
+        if (entity != null) {
+            try {
+                getSession().refresh(entity);
+            } catch (final HibernateException e) {
+                throw new SPersistenceException("Failed to refresh entity "
+                        + entity.getClass().getSimpleName() + " (id=" + entity.getId() + ")", e);
+            }
         }
     }
 
@@ -463,6 +478,7 @@ public class HibernatePersistenceService implements PersistenceService {
         }
     }
 
+    @PreDestroy
     public void destroy() {
         getLogger().info(
                 "Closing Hibernate session factory of " + getClass().getName());

@@ -13,9 +13,7 @@
  **/
 package org.bonitasoft.engine.persistence;
 
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.Session;
@@ -32,69 +30,29 @@ public class QueryBuilderFactory {
     private OrderByBuilder orderByBuilder = new DefaultOrderByBuilder();
     private Map<String, String> classAliasMappings;
     private char likeEscapeCharacter;
-    private final Set<Class<? extends PersistentObject>> wordSearchExclusionMappings = new HashSet<>();
-    private final boolean enableWordSearch;
 
     public QueryBuilderFactory(OrderByCheckingMode orderByCheckingMode, Map<String, String> classAliasMappings,
-            char likeEscapeCharacter, boolean enableWordSearch, Set<String> wordSearchExclusionMappings)
+            char likeEscapeCharacter)
             throws Exception {
         this.orderByCheckingMode = orderByCheckingMode;
         this.classAliasMappings = classAliasMappings;
         this.likeEscapeCharacter = likeEscapeCharacter;
-        this.enableWordSearch = enableWordSearch;
-        initializeWordSearchExclusions(enableWordSearch, wordSearchExclusionMappings);
-    }
-
-    private void initializeWordSearchExclusions(boolean enableWordSearch, Set<String> wordSearchExclusionMappings)
-            throws Exception {
-        if (enableWordSearch) {
-            log.warn("The word based search feature is experimental, using it in production may impact performances.");
-        }
-        if (wordSearchExclusionMappings != null && !wordSearchExclusionMappings.isEmpty()) {
-            if (!enableWordSearch) {
-                log.info("You defined an exclusion mapping for the word based search feature, but it is not enabled.");
-            }
-            for (final String wordSearchExclusionMapping : wordSearchExclusionMappings) {
-                final Class<?> clazz = Class.forName(wordSearchExclusionMapping);
-                if (!PersistentObject.class.isAssignableFrom(clazz)) {
-                    throw new IllegalArgumentException(
-                            "Unable to add a word search exclusion mapping for class " + clazz
-                                    + " because it does not implements "
-                                    + PersistentObject.class);
-                }
-                this.wordSearchExclusionMappings.add((Class<? extends PersistentObject>) clazz);
-            }
-        }
     }
 
     public <T> QueryBuilder createQueryBuilderFor(Session session,
             SelectListDescriptor<T> selectDescriptor) {
         Query query = session.getNamedQuery(selectDescriptor.getQueryName());
-        boolean wordSearchEnabled = isWordSearchEnabled(selectDescriptor.getEntityType());
         if (query instanceof NativeQuery) {
             return new SQLQueryBuilder<>(session, query, orderByBuilder, classAliasMappings,
                     likeEscapeCharacter,
-                    wordSearchEnabled, orderByCheckingMode, selectDescriptor);
+                    orderByCheckingMode, selectDescriptor);
         } else {
             return new HQLQueryBuilder<>(session, query, orderByBuilder, classAliasMappings, likeEscapeCharacter,
-                    wordSearchEnabled, orderByCheckingMode, selectDescriptor);
+                    orderByCheckingMode, selectDescriptor);
         }
     }
 
     public void setOrderByBuilder(OrderByBuilder orderByBuilder) {
         this.orderByBuilder = orderByBuilder;
     }
-
-    protected boolean isWordSearchEnabled(final Class<? extends PersistentObject> entityClass) {
-        if (!enableWordSearch || entityClass == null) {
-            return false;
-        }
-        for (final Class<? extends PersistentObject> exclusion : wordSearchExclusionMappings) {
-            if (exclusion.isAssignableFrom(entityClass)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
 }

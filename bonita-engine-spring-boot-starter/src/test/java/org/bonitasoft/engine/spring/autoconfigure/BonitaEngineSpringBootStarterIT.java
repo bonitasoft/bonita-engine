@@ -11,25 +11,21 @@
  * program; if not, write to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301, USA.
  **/
-package org.bonitasoft.engine.api.impl;
+package org.bonitasoft.engine.spring.autoconfigure;
 
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
+import org.bonitasoft.engine.api.APIClient;
+import org.bonitasoft.engine.platform.LoginException;
+import org.junit.Test;
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
 
-/**
- * Used to identify tenant-level API methods that can be called if a the tenant is in a pause mode. All other API method
- * calls will be rejected.
- * Used by the Bonita Engine server interceptor.
- *
- * @author Emmanuel Duchastenier
- * @author Matthieu Chaffotte
- */
-@Target({ ElementType.METHOD, ElementType.TYPE })
-@Retention(RetentionPolicy.RUNTIME)
-public @interface AvailableWhenTenantIsPaused {
+public class BonitaEngineSpringBootStarterIT {
 
-    boolean onlyAvailableWhenPaused() default false;
+    @Test
+    public void should_start_engine_when_application_starts() throws LoginException {
+        final ConfigurableApplicationContext context = SpringApplication.run(ClientTestApplication.class);
+        context.getBean(APIClient.class).login("install", "install");
+        context.stop();
+    }
 
 }

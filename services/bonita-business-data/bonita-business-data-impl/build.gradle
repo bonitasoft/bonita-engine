@@ -1,4 +1,7 @@
-plugins { id 'bonita-docker-database' }
+plugins {
+    id 'bonita-docker-database'
+    id 'bonita-tests'
+}
 
 dependencies {
     api project(':bpm:bonita-common')
@@ -23,6 +26,7 @@ dependencies {
     testImplementation "org.mockito:mockito-junit-jupiter:${Deps.mockitoVersion}"
     testImplementation "org.assertj:assertj-core:${Deps.assertjVersion}"
     testImplementation "net.javacrumbs.json-unit:json-unit-fluent:${Deps.jsonUnitVersion}"
+    testImplementation "net.javacrumbs.json-unit:json-unit-assertj:${Deps.jsonUnitVersion}"
     testImplementation "org.mockito:mockito-core:${Deps.mockitoVersion}"
     testImplementation "ch.qos.logback:logback-classic:${Deps.logbackVersion}"
     testImplementation "org.jboss.narayana.jta:narayana-jta:${Deps.narayanaVersion}"
@@ -34,20 +38,10 @@ dependencies {
     testRuntimeOnly "com.mysql:mysql-connector-j:${Deps.mysqlVersion}"
     testRuntimeOnly "org.postgresql:postgresql:${Deps.postgresqlVersion}"
     testRuntimeOnly "com.microsoft.sqlserver:mssql-jdbc:${Deps.mssqlVersion}"
-
-    // Property Based Test framework:
-    testImplementation("com.pholser:junit-quickcheck-core:${Deps.junitQuickCheck}")
-    testImplementation("com.pholser:junit-quickcheck-generators:${Deps.junitQuickCheck}")
 }
 
 test {
     useJUnitPlatform()
 }
 
-// run:
-// ./gradlew mysqlDatabaseTest
-// ./gradlew oracleDatabaseTest
-// ./gradlew sqlserverDatabaseTest
-// ./gradlew postgresDatabaseTest
-// to run tests on specific docker DB:
-databaseIntegrationTest { includes '**/*Test.class' }
+databaseIntegrationTest { includes '**/*IT.class' }
