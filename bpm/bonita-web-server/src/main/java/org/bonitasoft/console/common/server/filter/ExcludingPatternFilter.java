@@ -37,6 +37,9 @@ import javax.servlet.http.HttpServletRequest;
  * Because the attribute key is derived from the filter name (not the class name),
  * two distinct {@code <filter>} declarations of the same class (e.g. {@code CacheFilter}
  * and {@code CustomPageCacheFilter}) are tracked independently.
+ * <p>
+ * A filter whose decision depends on the target of each dispatch can run again on a later
+ * dispatch by overriding {@link #mustFilterAgain(HttpServletRequest)}.
  *
  * @author Anthony Birembaut
  */
@@ -64,9 +67,11 @@ public abstract class ExcludingPatternFilter implements Filter {
     public final void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         // Skip if this filter instance already executed for this request (e.g. on FORWARD
-        // after the initial REQUEST dispatch). This prevents double-filtering while still
-        // allowing the filter-mapping to cover both REQUEST and FORWARD dispatchers.
-        if (request.getAttribute(alreadyFilteredAttrName) != null) {
+        // after the initial REQUEST dispatch), unless it must run again for this dispatch.
+        // This prevents double-filtering while still allowing the filter-mapping to cover
+        // both REQUEST and FORWARD dispatchers.
+        if (request.getAttribute(alreadyFilteredAttrName) != null
+                && !mustFilterAgain((HttpServletRequest) request)) {
             chain.doFilter(request, response);
             return;
         }
@@ -77,6 +82,18 @@ public abstract class ExcludingPatternFilter implements Filter {
         } else {
             proceedWithFiltering(request, response, chain);
         }
+    }
+
+    /**
+     * Tells whether this filter must run again on a later dispatch (e.g. FORWARD) of a request it
+     * already filtered. When it does, the exclude pattern and the filter logic are applied to the
+     * current dispatch. By default, the filter runs at most once per request.
+     *
+     * @param request the request of the current dispatch
+     * @return true to filter the current dispatch again
+     */
+    protected boolean mustFilterAgain(HttpServletRequest request) {
+        return false;
     }
 
     public void excludePatternFiltering(ServletRequest request, ServletResponse response, FilterChain chain)

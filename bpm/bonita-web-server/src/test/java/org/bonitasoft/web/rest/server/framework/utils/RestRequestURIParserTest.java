@@ -332,4 +332,104 @@ public class RestRequestURIParserTest {
         assertThat(result.getResourceQualifiers().getPart(1)).isEqualTo("myVar");
     }
 
+    @Test
+    public void parse_should_use_first_API_segment_when_toolkit_path_contains_another_one() {
+        //given
+        // /API/bpm/comment/API/identity/role forwarded to the toolkit by UrlRewriteFilter
+        doReturn("/APIToolkit").when(httpServletRequest).getServletPath();
+        doReturn("/bpm/comment/API/identity/role").when(httpServletRequest).getPathInfo();
+
+        //when
+        ParsedRestRequestURI result = restRequestURIParser.parse();
+
+        //then
+        assertThat(result.getApiName()).isEqualTo("bpm");
+        assertThat(result.getResourceName()).isEqualTo("comment");
+        assertThat(result.getResourceQualifiers().getPart(0)).isEqualTo("API");
+        assertThat(result.getResourceQualifiers().getPart(1)).isEqualTo("identity");
+        assertThat(result.getResourceQualifiers().getPart(2)).isEqualTo("role");
+    }
+
+    @Test
+    public void parse_should_use_first_API_segment_when_direct_path_contains_another_one() {
+        //given
+        doReturn(null).when(httpServletRequest).getPathInfo();
+        doReturn("/API/bpm/comment/API/identity/role").when(httpServletRequest).getServletPath();
+
+        //when
+        ParsedRestRequestURI result = restRequestURIParser.parse();
+
+        //then
+        assertThat(result.getApiName()).isEqualTo("bpm");
+        assertThat(result.getResourceName()).isEqualTo("comment");
+        assertThat(result.getResourceQualifiers().getPart(0)).isEqualTo("API");
+    }
+
+    @Test
+    public void parse_should_use_first_API_segment_when_spring_mvc_path_contains_another_one() {
+        //given
+        // Spring MVC DispatcherServlet mapped on /API/*
+        doReturn(RestRequestURIParser.SPRING_REST_SERVLET_NAME).when(httpServletMapping).getServletName();
+        doReturn("/API").when(httpServletRequest).getServletPath();
+        doReturn("/bpm/comment/API/identity/role").when(httpServletRequest).getPathInfo();
+
+        //when
+        ParsedRestRequestURI result = restRequestURIParser.parse();
+
+        //then
+        assertThat(result.getApiName()).isEqualTo("bpm");
+        assertThat(result.getResourceName()).isEqualTo("comment");
+        assertThat(result.getResourceQualifiers().getPart(0)).isEqualTo("API");
+    }
+
+    @Test
+    public void parse_should_use_first_API_segment_when_APISpringInternal_path_contains_another_one() {
+        //given
+        doReturn(RestRequestURIParser.SPRING_REST_SERVLET_NAME).when(httpServletMapping).getServletName();
+        doReturn("/APISpringInternal").when(httpServletRequest).getServletPath();
+        doReturn("/bpm/userTask/0/API/bpm/process/1/instantiation").when(httpServletRequest).getPathInfo();
+
+        //when
+        ParsedRestRequestURI result = restRequestURIParser.parse();
+
+        //then
+        assertThat(result.getApiName()).isEqualTo("bpm");
+        assertThat(result.getResourceName()).isEqualTo("userTask");
+        assertThat(result.getResourceQualifiers().getPart(0)).isEqualTo("0");
+        assertThat(result.getResourceQualifiers().getPart(1)).isEqualTo("API");
+    }
+
+    @Test
+    public void parse_should_use_first_API_segment_when_custom_page_path_contains_another_one() {
+        //given
+        doReturn(RestRequestURIParser.CUSTOM_PAGE_SERVLET_NAME).when(httpServletMapping).getServletName();
+        doReturn("/portal/custom-page").when(httpServletRequest).getServletPath();
+        doReturn("/API/system/session/API/bpm/case/1/context").when(httpServletRequest).getPathInfo();
+
+        //when
+        ParsedRestRequestURI result = restRequestURIParser.parse();
+
+        //then
+        assertThat(result.getApiName()).isEqualTo("system");
+        assertThat(result.getResourceName()).isEqualTo("session");
+        assertThat(result.getResourceQualifiers().getPart(0)).isEqualTo("API");
+    }
+
+    @Test
+    public void parse_should_keep_an_API_segment_in_the_resource_id_of_a_toolkit_path() {
+        //given
+        // e.g. a case variable named "API"
+        doReturn("/APIToolkit").when(httpServletRequest).getServletPath();
+        doReturn("/bpm/caseVariable/1/API").when(httpServletRequest).getPathInfo();
+
+        //when
+        ParsedRestRequestURI result = restRequestURIParser.parse();
+
+        //then
+        assertThat(result.getApiName()).isEqualTo("bpm");
+        assertThat(result.getResourceName()).isEqualTo("caseVariable");
+        assertThat(result.getResourceQualifiers().getPart(0)).isEqualTo("1");
+        assertThat(result.getResourceQualifiers().getPart(1)).isEqualTo("API");
+    }
+
 }

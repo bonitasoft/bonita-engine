@@ -18,6 +18,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import javax.servlet.*;
@@ -26,6 +28,10 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.assertj.core.api.Assertions;
 import org.assertj.core.api.Condition;
 import org.bonitasoft.console.common.server.login.servlet.PlatformLoginServlet;
@@ -40,6 +46,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.slf4j.LoggerFactory;
 
 @RunWith(MockitoJUnitRunner.class)
 public class RestAPIAuthorizationFilterTest {
@@ -363,6 +370,186 @@ public class RestAPIAuthorizationFilterTest {
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
         verify(response).flushBuffer();
         verify(chain, never()).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void matchExcludePatterns_should_not_match_urls_with_segments_after_the_excluded_resource() {
+        //when-then
+        matchExcludePattern("http://host/bonita/API/system/feature", true);
+        matchExcludePattern("http://host/bonita/API/system/feature/", true);
+        matchExcludePattern("http://host/bonita/API/system/feature?p=0&c=100", true);
+        matchExcludePattern("http://host/bonita/APIToolkit/system/feature", true);
+        matchExcludePattern("http://host/bonita/apps/app/API/system/feature", true);
+        matchExcludePattern("http://host/bonita/API/system/feature/API/identity/role", false);
+        matchExcludePattern("http://host/bonita/APIToolkit/system/feature/API/identity/role", false);
+        matchExcludePattern("http://host/bonita/API/system/i18ntranslation/API/bpm/case/1/context", false);
+        matchExcludePattern("http://host/bonita/apps/app/API/system/feature/API/identity/role", false);
+        matchExcludePattern(
+                "http://host/bonita/portal/resource/app/app/page/API/system/i18ntranslation/API/identity/role",
+                false);
+    }
+
+    @Test
+    public void doFilter_should_not_check_again_a_forward_to_the_authorized_resource() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("GET");
+        doReturn(true).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("bpm"), eq("case"),
+                any());
+
+        //when
+        dispatch(filterSpy, "/API/bpm/case/1", null);
+        dispatch(filterSpy, "/APIToolkit", "/bpm/case/1");
+
+        //then
+        verify(filterSpy, times(1)).checkPermissions(any(HttpServletRequest.class), anyString(), anyString(),
+                any());
+        verify(chain, times(2)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void doFilter_should_check_a_forward_to_another_resource() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("POST");
+        doReturn(true).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("bpm"), eq("comment"),
+                any());
+        doReturn(false).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("identity"),
+                eq("role"), any());
+
+        //when
+        dispatch(filterSpy, "/API/bpm/comment", null);
+        dispatch(filterSpy, "/APIToolkit", "/identity/role");
+
+        //then
+        verify(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("identity"), eq("role"),
+                any());
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        verify(chain, times(1)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void doFilter_should_allow_a_forward_to_another_resource_authorized_for_the_user() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("GET");
+        doReturn(true).when(filterSpy).checkPermissions(any(HttpServletRequest.class), anyString(), anyString(),
+                any());
+
+        //when
+        dispatch(filterSpy, "/API/documentDownload", null);
+        dispatch(filterSpy, "/portal/documentDownload", null);
+
+        //then
+        verify(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("API"), eq("documentDownload"),
+                any());
+        verify(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("portal"), eq("documentDownload"),
+                any());
+        verify(chain, times(2)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void doFilter_should_log_a_warning_when_a_forward_to_another_resource_is_refused() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("POST");
+        doReturn(true).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("bpm"), eq("comment"),
+                any());
+        doReturn(false).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("identity"),
+                eq("role"), any());
+        final Logger logger = (Logger) LoggerFactory.getLogger(RestAPIAuthorizationFilter.class.getName());
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        //when
+        try {
+            dispatch(filterSpy, "/API/bpm/comment", null);
+            dispatch(filterSpy, "/APIToolkit", "/identity/role");
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        //then
+        assertThat(appender.list).filteredOn(event -> event.getLevel() == Level.WARN)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly("Access to POST identity/role refused after an internal forward"
+                        + " of a request authorized for POST bpm/comment");
+    }
+
+    @Test
+    public void doFilter_should_check_a_forward_when_the_first_dispatch_was_excluded() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("POST");
+        doReturn(false).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("identity"),
+                eq("role"), any());
+
+        //when
+        dispatch(filterSpy, "/API/system/feature", null);
+        dispatch(filterSpy, "/APIToolkit", "/identity/role");
+
+        //then
+        verify(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("identity"), eq("role"),
+                any());
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        verify(chain, times(1)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void doFilter_should_check_a_forward_whose_target_cannot_be_parsed() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("GET");
+        doReturn(true).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("bpm"), eq("case"),
+                any());
+
+        //when
+        dispatch(filterSpy, "/API/bpm/case/1", null);
+        dispatch(filterSpy, "/APIToolkit", "/");
+
+        //then
+        verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        verify(chain, times(1)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    @Test
+    public void doFilter_should_exclude_a_forward_matching_the_exclude_pattern() throws Exception {
+        //given
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("GET");
+
+        //when
+        dispatch(filterSpy, "/API/system/feature", null);
+        dispatch(filterSpy, "/APIToolkit", "/system/feature");
+
+        //then
+        verify(filterSpy, never()).proceedWithFiltering(any(ServletRequest.class), any(ServletResponse.class),
+                any(FilterChain.class));
+        verify(chain, times(2)).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+    }
+
+    /**
+     * @return a spy of the filter, with a request that keeps its attributes between dispatches
+     */
+    private RestAPIAuthorizationFilter spyWithRequestAttributes(final String method) throws ServletException {
+        final Map<String, Object> attributes = new HashMap<>();
+        lenient().doAnswer(invocation -> attributes.get(invocation.<String> getArgument(0))).when(request)
+                .getAttribute(anyString());
+        lenient().doAnswer(invocation -> attributes.put(invocation.getArgument(0), invocation.getArgument(1)))
+                .when(request)
+                .setAttribute(anyString(), any());
+        lenient().doAnswer(invocation -> attributes.remove(invocation.<String> getArgument(0))).when(request)
+                .removeAttribute(anyString());
+        lenient().doReturn(method).when(request).getMethod();
+        final RestAPIAuthorizationFilter filterSpy = spy(restAPIAuthorizationFilter);
+        lenient().doReturn(true).when(filterSpy).isApiAuthorizationsCheckEnabled();
+        return filterSpy;
+    }
+
+    /**
+     * Simulate a dispatch (initial request or forward) of the request to the given servlet path and path info
+     */
+    private void dispatch(final RestAPIAuthorizationFilter filter, final String servletPath, final String pathInfo)
+            throws Exception {
+        doReturn(servletPath).when(request).getServletPath();
+        doReturn(pathInfo).when(request).getPathInfo();
+        doReturn(new StringBuffer("http://host/bonita" + servletPath + (pathInfo != null ? pathInfo : "")))
+                .when(request).getRequestURL();
+        filter.doFilter(request, response, chain);
     }
 
     private void matchExcludePattern(final String urlToMatch, final Boolean mustMatch) {
