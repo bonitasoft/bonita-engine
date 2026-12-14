@@ -390,6 +390,19 @@ public class RestAPIAuthorizationFilterTest {
     }
 
     @Test
+    public void matchExcludePatterns_should_not_match_a_path_ending_with_a_line_terminator() {
+        //when-then
+        assertThat(restAPIAuthorizationFilter.matchExcludePatterns("http://host/bonita/API/system/feature")).isTrue();
+        assertThat(restAPIAuthorizationFilter.matchExcludePatterns("http://host/bonita/API/system/feature/")).isTrue();
+        assertThat(restAPIAuthorizationFilter.matchExcludePatterns("http://host/bonita/API/system/feature%0A"))
+                .isFalse();
+        assertThat(restAPIAuthorizationFilter.matchExcludePatterns("http://host/bonita/API/system/feature/%0D%0A"))
+                .isFalse();
+        assertThat(restAPIAuthorizationFilter
+                .matchExcludePatterns("http://host/bonita/apps/app/API/system/i18ntranslation%E2%80%A8")).isFalse();
+    }
+
+    @Test
     public void doFilter_should_not_check_again_a_forward_to_the_authorized_resource() throws Exception {
         //given
         final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("GET");

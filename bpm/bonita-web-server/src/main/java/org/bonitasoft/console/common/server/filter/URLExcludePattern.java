@@ -37,7 +37,8 @@ public class URLExcludePattern {
         String processedDefaultExcludePattern;
         if (contextPath.length() > 0 && !contextPath.equals("/bonita")) {
             String webappName = contextPath.substring(1);
-            processedDefaultExcludePattern = defaultExcludePattern.replace("bonita", webappName);
+            // the name is plain text, not a part of the regular expression
+            processedDefaultExcludePattern = defaultExcludePattern.replace("bonita", Pattern.quote(webappName));
         } else {
             processedDefaultExcludePattern = defaultExcludePattern;
         }

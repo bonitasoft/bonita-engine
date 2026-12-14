@@ -57,7 +57,7 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
 
     public static final String PLATFORM_API_URI_REGEXP = "^/(API|APIToolkit)/platform/.*";
 
-    protected static final String AUTHORIZATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)/?$";
+    protected static final String AUTHORIZATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)/?\\z";
 
     /**
      * Request attribute holding the last resource this filter authorized for the request,
