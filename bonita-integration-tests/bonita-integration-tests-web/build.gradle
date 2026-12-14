@@ -15,6 +15,15 @@ dependencies {
     testImplementation libs.assertj
     testImplementation libs.awaitility
     testImplementation libs.tomcatEmbedCore
+    testImplementation libs.junit5params
+}
+
+tasks.named('integrationTest') {
+    // The *DispatchIT tests read the URL rewrite rules at runtime: without declaring them, a change of the rules
+    // alone leaves the task UP-TO-DATE and the checks silently do not run.
+    inputs.files('../../bpm/bonita-web-server/src/main/webapp/WEB-INF/urlrewrite.xml')
+            .withPropertyName('urlRewriteRules')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 java {
