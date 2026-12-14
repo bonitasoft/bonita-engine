@@ -575,6 +575,100 @@ public class TokenValidatorFilterTest {
     }
 
     @Test
+    public void matchExcludePatterns_should_match_the_excluded_resources_of_applications_pages_and_forms()
+            throws Exception {
+        matchExcludePattern("http://host/bonita/API/system/session", true);
+        matchExcludePattern("http://host/bonita/API/system/session/", true);
+        matchExcludePattern("http://host/bonita/API/system/session/unusedId/", true);
+        matchExcludePattern("http://host/bonita/APIToolkit/system/session/unusedId", true);
+        matchExcludePattern("http://host/bonita/API/system/feature", true);
+        matchExcludePattern("http://host/bonita/portal/resource/app/app/page/API/system/session/unusedId", true);
+        matchExcludePattern("http://host/bonita/portal/resource/process/Pool/1.0/API/system/session/unusedId", true);
+        matchExcludePattern(
+                "http://host/bonita/portal/resource/taskInstance/Pool/1.0/Step1/API/system/session/unusedId", true);
+        matchExcludePattern("http://host/bonita/apps/APIdocs/API/system/i18ntranslation", true);
+    }
+
+    @Test
+    public void matchExcludePatterns_should_not_match_a_path_with_segments_after_the_excluded_resource()
+            throws Exception {
+        matchExcludePattern("http://host/bonita/API/system/session/API/bpm/comment", false);
+        matchExcludePattern("http://host/bonita/API/system/session/unusedId/API/bpm/comment", false);
+        matchExcludePattern("http://host/bonita/apps/app/API/system/session/API/bpm/comment", false);
+        matchExcludePattern("http://host/bonita/API/system/feature/API/bpm/comment", false);
+        matchExcludePattern("http://host/bonita/API/system/i18ntranslation/API/bpm/comment", false);
+        matchExcludePattern(
+                "http://host/bonita/portal/resource/page/API/system/session/API/bpm/process/1/instantiation", false);
+        matchExcludePattern(
+                "http://host/bonita/portal/resource/page/API/system/feature/API/bpm/userTask/1/execution", false);
+        matchExcludePattern("http://host/bonita/API/system/sessionOther", false);
+        matchExcludePattern("http://host/bonita/API/system/feature/unusedId", false);
+    }
+
+    @Test
+    public void matchExcludePatterns_should_not_match_a_path_with_an_API_segment_before_the_excluded_resource()
+            throws Exception {
+        matchExcludePattern("http://host/bonita/apps/app/API/bpm/comment/API/system/session", false);
+        matchExcludePattern("http://host/bonita/apps/app/API/bpm/comment/API/system/session/unusedId", false);
+        matchExcludePattern("http://host/bonita/portal/resource/page/API/bpm/comment/API/system/session", false);
+        matchExcludePattern("http://host/bonita/portal/resource/page/API/bpm/comment/APIToolkit/system/session",
+                false);
+        matchExcludePattern("http://host/bonita/portal/resource/page/APIToolkit/bpm/comment/API/system/session",
+                false);
+        matchExcludePattern(
+                "http://host/bonita/portal/resource/page/APISpringInternal/bpm/process/1/design/API/system/session",
+                false);
+        matchExcludePattern("http://host/bonita/apps/app/%41PI/bpm/comment/API/system/session", false);
+        matchExcludePattern("http://host/bonita/apps/app/API;x/bpm/comment/API/system/session", false);
+        matchExcludePattern("http://host/bonita/API/bpm/comment/API/system/session", false);
+        matchExcludePattern("http://host/bonita/portal/custom-page/API/system/session/unusedId", false);
+    }
+
+    @Test
+    public void matchExcludePatterns_should_handle_a_path_with_thousands_of_segments() {
+        //given
+        String segments = "a/".repeat(50_000);
+
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://host/bonita/apps/" + segments + "API/system/session"))
+                .isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/portal/resource/" + segments + "API/system/feature"))
+                .isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/apps/" + segments + "API/bpm/comment"))
+                .isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_not_match_a_path_ending_with_a_line_terminator() {
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session%0A")).isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session%0D%0A")).isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/feature%0A")).isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/apps/app/API/system/i18ntranslation%E2%80%A8"))
+                .isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_use_the_name_of_the_web_application() throws Exception {
+        //given
+        when(servletContext.getContextPath()).thenReturn("/my-app");
+        filter.init(filterConfig);
+
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://host/my-app/API/system/session/unusedId")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/my-app/apps/app/API/system/session/unusedId")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/my-app/apps/app/API/bpm/comment/API/system/session"))
+                .isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session/unusedId")).isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_match_the_excluded_resources_of_a_root_web_application() {
+        assertThat(filter.matchExcludePatterns("http://host/API/system/session/unusedId")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/apps/app/API/system/feature")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/apps/app/API/bpm/comment/API/system/session")).isFalse();
+    }
+
+    @Test
     public void testSemicolonTraversalUrlsMustNotBeExcluded() throws Exception {
         // Semicolon traversal patterns must NOT bypass the CSRF token validation filter
         matchExcludePattern("http://host/bonita/apps/FAKE/API/system/session/..;/..;/..;/serverAPI/something", false);

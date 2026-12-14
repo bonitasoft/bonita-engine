@@ -65,7 +65,15 @@ public class TokenValidatorFilter extends ExcludingPatternFilter {
      */
     private static final int MAX_CSRF_TOKEN_FIELD_BYTES = 4096;
 
-    protected static final String TOKEN_VALIDATOR_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature|session)";
+    /**
+     * Resources served without token: the pattern matches the whole path, so that the excluded resource is the
+     * only one the path can lead to, whatever the internal forwards of the request. The path ends with the
+     * resource (and the id of the session, if any), and the segments before it, for the calls of applications,
+     * pages and forms, cannot be API segments: the servlets forward such a call from its first API segment.
+     * The quantifiers of these segments are possessive: the regular expression engine then reads them in a loop,
+     * whatever their number, where it would otherwise recurse once per segment.
+     */
+    protected static final String TOKEN_VALIDATOR_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps|portal/resource)/(?:(?!API(?:Toolkit|SpringInternal)?/)[^/]++/)++)?(API|APIToolkit)/system/(i18ntranslation|feature|session(/[^/]+)?)/?\\z";
 
     /**
      * Logger
