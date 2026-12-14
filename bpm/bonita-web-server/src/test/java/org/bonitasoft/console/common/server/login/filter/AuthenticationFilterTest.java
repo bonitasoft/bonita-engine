@@ -407,6 +407,15 @@ public class AuthenticationFilterTest {
     }
 
     @Test
+    public void matchExcludePatterns_should_match_the_login_page_only_at_the_very_end_of_the_path() {
+        //when-then
+        assertThat(authenticationFilter.matchExcludePatterns("http://host/bonita/login.jsp")).isTrue();
+        assertThat(authenticationFilter.matchExcludePatterns("http://host/bonita/login.jsp%0A")).isFalse();
+        assertThat(authenticationFilter.matchExcludePatterns("http://host/bonita/login.jsp%0D%0A")).isFalse();
+        assertThat(authenticationFilter.matchExcludePatterns("http://host/bonita/login.jsp%E2%80%A8")).isFalse();
+    }
+
+    @Test
     public void testSemicolonTraversalUrlsMustNotBeExcluded() {
         // Semicolon traversal patterns must NOT bypass the authentication filter
         matchExcludePattern("http://host/bonita/apps/FAKE/API/system/session/..;/..;/..;/serverAPI/something", false);

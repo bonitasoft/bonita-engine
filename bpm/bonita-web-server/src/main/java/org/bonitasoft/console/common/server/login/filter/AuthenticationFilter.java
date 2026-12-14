@@ -58,7 +58,7 @@ import org.springframework.http.HttpStatus;
  */
 public class AuthenticationFilter extends ExcludingPatternFilter {
 
-    protected static final String AUTHENTICATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?(?:(login\\.jsp$)|(apps/.+/API/)|(portal/resource/.+/API/))";
+    protected static final String AUTHENTICATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?(?:(login\\.jsp\\z)|(apps/.+/API/)|(portal/resource/.+/API/))";
 
     protected static final String REDIRECT_PARAM = "redirectWhenUnauthorized";
 
