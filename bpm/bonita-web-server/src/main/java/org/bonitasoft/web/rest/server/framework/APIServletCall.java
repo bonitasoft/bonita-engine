@@ -332,7 +332,8 @@ public class APIServletCall extends ServletCall {
             if (split.length < 2) {
                 results.put(split[0], null);
             } else {
-                results.put(split[0], split[1]);
+                // the key ends at the first equals sign: the others are part of the value
+                results.put(split[0], parameter.substring(split[0].length() + 1));
             }
         }
         return results;

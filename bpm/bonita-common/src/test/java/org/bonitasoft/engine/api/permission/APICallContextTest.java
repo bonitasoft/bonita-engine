@@ -141,8 +141,8 @@ public class APICallContextTest {
 
         assertThat(parameters).contains(entry("p", new String[] { "0" }));
         assertThat(parameters).contains(entry("c", new String[] { "10" }));
-        assertThat(parameters).contains(entry("o", new String[] { "priority%20DESC" }));
-        assertThat(parameters).contains(entry("f", new String[] { "state%3dready", "user_id%3d3" }));
+        assertThat(parameters).contains(entry("o", new String[] { "priority DESC" }));
+        assertThat(parameters).contains(entry("f", new String[] { "state=ready", "user_id=3" }));
         assertThat(parameters).contains(entry("d", new String[] { "processId" }));
         assertThat(parameters).contains(entry("param", new String[] { "1" }));
     }

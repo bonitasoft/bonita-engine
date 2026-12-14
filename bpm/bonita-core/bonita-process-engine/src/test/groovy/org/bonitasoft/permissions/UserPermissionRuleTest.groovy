@@ -62,7 +62,7 @@ public class UserPermissionRuleTest {
     public void checkOnResourceWithDeployOnPersonnalData() throws Exception {
         doReturn(15l).when(apiSession).getUserId()
         doReturn("16").when(apiCallContext).getResourceId()
-        doReturn("?d=personnal_data&otherParam=2").when(apiCallContext).getQueryString()
+        doReturn([d: ["personnal_data"] as String[], otherParam: ["2"] as String[]]).when(apiCallContext).getParameters()
 
         def isAuthorized = rule.isAllowed(apiSession, apiCallContext, apiAccessor, logger)
 
@@ -73,7 +73,7 @@ public class UserPermissionRuleTest {
     public void checkOnResourceWithDeployOnProfessionalData() throws Exception {
         doReturn(15l).when(apiSession).getUserId()
         doReturn("16").when(apiCallContext).getResourceId()
-        doReturn("?d=professional_data&otherParam=2").when(apiCallContext).getQueryString()
+        doReturn([d: ["professional_data"] as String[], otherParam: ["2"] as String[]]).when(apiCallContext).getParameters()
 
         def isAuthorized = rule.isAllowed(apiSession, apiCallContext, apiAccessor, logger)
 
@@ -83,7 +83,7 @@ public class UserPermissionRuleTest {
     @Test
     public void checkOnResourceWithNoResource() throws Exception {
         doReturn(15l).when(apiSession).getUserId()
-        doReturn("?otherParam=2").when(apiCallContext).getQueryString()
+        doReturn([otherParam: ["2"] as String[]]).when(apiCallContext).getParameters()
 
         def isAuthorized = rule.isAllowed(apiSession, apiCallContext, apiAccessor, logger)
 
