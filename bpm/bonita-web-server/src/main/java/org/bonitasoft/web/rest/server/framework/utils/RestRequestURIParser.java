@@ -37,6 +37,8 @@ public class RestRequestURIParser {
     private static final String API_SEGMENT = "API";
     private static final String API_TOOLKIT_SEGMENT = "APIToolkit";
     private static final String API_SPRING_INTERNAL_SEGMENT = AbstractRESTController.API_SPRING_INTERNAL;
+    private static final List<String> API_PREFIX_SEGMENTS = List.of(API_SEGMENT, API_TOOLKIT_SEGMENT,
+            API_SPRING_INTERNAL_SEGMENT);
 
     private final HttpServletRequest request;
 
@@ -172,18 +174,18 @@ public class RestRequestURIParser {
 
     /**
      * Find the index of the API prefix segment in the URL path.
-     * Handles /API/..., /APIToolkit/..., and /APISpringInternal/... URL patterns.
+     * Handles /API/..., /APIToolkit/..., and /APISpringInternal/... (/API/... URLs rewritten by
+     * UrlRewriteFilter) URL patterns.
+     * The first of these segments is the prefix: the ones after it belong to the resource id, so that
+     * a URL has the same API and resource whatever the servlet or filter that parses it.
      */
     private int findApiSegmentIndex(List<String> segments) {
-        int index = segments.indexOf(API_SEGMENT);
-        if (index < 0) {
-            index = segments.indexOf(API_TOOLKIT_SEGMENT);
+        for (int index = 0; index < segments.size(); index++) {
+            if (API_PREFIX_SEGMENTS.contains(segments.get(index))) {
+                return index;
+            }
         }
-        if (index < 0) {
-            // /API/... URLs rewritten to /APISpringInternal/... by UrlRewriteFilter
-            index = segments.indexOf(API_SPRING_INTERNAL_SEGMENT);
-        }
-        return index;
+        return -1;
     }
 
     protected ParsedRestRequestURI parseRequest(String[] path, int indexOfAPINameSegment) {

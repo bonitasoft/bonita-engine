@@ -99,13 +99,36 @@ public class ExcludingPatternFilterTest {
         assertThat(attributes.get("TokenValidatorFilter.FILTERED")).isEqualTo(Boolean.TRUE);
     }
 
+    @Test
+    public void doFilter_should_run_filter_logic_again_when_filter_must_filter_again() throws Exception {
+        //given
+        var filter = createFilter("MyFilter", true);
+
+        //when
+        filter.doFilter(request, response, chain);
+        filter.doFilter(request, response, chain);
+
+        //then
+        assertThat(proceedCount).isEqualTo(2);
+        verifyNoInteractions(chain);
+    }
+
     private ExcludingPatternFilter createFilter(String filterName) throws ServletException {
+        return createFilter(filterName, false);
+    }
+
+    private ExcludingPatternFilter createFilter(String filterName, boolean filterAgain) throws ServletException {
         ExcludingPatternFilter filter = new ExcludingPatternFilter() {
 
             @Override
             public void proceedWithFiltering(ServletRequest request, ServletResponse response, FilterChain chain)
                     throws ServletException, IOException {
                 proceedCount++;
+            }
+
+            @Override
+            protected boolean mustFilterAgain(HttpServletRequest request) {
+                return filterAgain;
             }
 
             @Override
