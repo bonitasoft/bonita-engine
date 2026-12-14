@@ -21,6 +21,7 @@ import static org.mockito.Mockito.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.servlet.http.HttpServletMapping;
 import javax.servlet.http.HttpServletRequest;
@@ -77,6 +78,36 @@ public class APIServletCallTest {
         thrown.expectMessage("Id must be non-zero positive for identity on resource user");
 
         apiServletCall.parsePath(request);
+    }
+
+    @Test
+    public void doGet_on_search_should_split_a_filter_on_its_first_equals_sign() throws Exception {
+        //given
+        doReturn(new ArrayList<>()).when(apiServletCall).getParameterAsList("d");
+        doReturn(new ArrayList<>()).when(apiServletCall).getParameterAsList("n");
+        doReturn("0").when(apiServletCall).getParameter("p", "0");
+        doReturn("10").when(apiServletCall).getParameter("c", "10");
+        doReturn("").when(apiServletCall).getParameter("s");
+        doReturn("id ASC").when(apiServletCall).getParameter("o");
+        doReturn(List.of("token=myApp=x", "state=ready", "name=", "id")).when(apiServletCall)
+                .getParameterAsList("f");
+        doNothing().when(apiServletCall).head(anyString(), anyString());
+        doNothing().when(apiServletCall).output(any(List.class));
+        doReturn(2).when(apiServletCall).countParameters();
+        final Map<String, String> expectedFilters = new HashMap<>();
+        expectedFilters.put("token", "myApp=x");
+        expectedFilters.put("state", "ready");
+        expectedFilters.put("name", null);
+        expectedFilters.put("id", null);
+        final ItemSearchResult itemSearchResult = mock(ItemSearchResult.class);
+        when(api.runSearch(0, 10, "", "id ASC", expectedFilters, new ArrayList<>(), new ArrayList<>()))
+                .thenReturn(itemSearchResult);
+
+        //when
+        apiServletCall.doGet();
+
+        //then
+        verify(api).runSearch(0, 10, "", "id ASC", expectedFilters, new ArrayList<>(), new ArrayList<>());
     }
 
     @Test
