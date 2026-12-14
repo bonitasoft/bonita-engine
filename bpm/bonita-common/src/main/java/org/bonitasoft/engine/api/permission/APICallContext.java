@@ -14,6 +14,7 @@
 package org.bonitasoft.engine.api.permission;
 
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,6 +32,11 @@ public class APICallContext implements Serializable {
     public static final String FILTER_KEY = "f";
     public static final String SEARCH_TERM_KEY = "s";
     public static final String DELIMITER = "&";
+    /**
+     * A servlet container stops reading the parameters of a request after a number of them, 1000 at the lowest by
+     * default.
+     */
+    private static final int MAX_PARAMETER_COUNT = 1000;
 
     /*
      * The http method
@@ -64,6 +70,7 @@ public class APICallContext implements Serializable {
     private Map<String, String> filters = new HashMap<>();
     private final Map<String, String[]> parameters = new HashMap<>();
     private String searchTerm;
+    private boolean invalidQueryString;
 
     /**
      * @param method
@@ -105,45 +112,111 @@ public class APICallContext implements Serializable {
     }
 
     private void parseQueryString(String queryString) {
-        this.filters = new HashMap<>();
+        filters = new HashMap<>();
+        parameters.clear();
+        searchTerm = null;
+        invalidQueryString = false;
         if (queryString == null) {
             return;
         }
+        try {
+            readParameters(queryString);
+        } catch (IllegalArgumentException e) {
+            // the resources may read this query string differently: nothing of it can be trusted
+            filters.clear();
+            parameters.clear();
+            searchTerm = null;
+            invalidQueryString = true;
+        }
+    }
+
+    /**
+     * Reads the parameters as the resources get them, from the servlet container or from Restlet: names and values
+     * are decoded, a parameter may have a blank value, the first search term and the last value of a filter are used.
+     *
+     * @throws IllegalArgumentException if the servlet container and Restlet do not read the query string the same way
+     */
+    private void readParameters(String queryString) {
+        int parameterCount = 0;
         for (String element : queryString.split(DELIMITER)) {
-            int indexOfEquals = element.indexOf("=");
-            if (indexOfEquals > 0 && indexOfEquals + 1 < element.length()) {
-                String key = element.substring(0, indexOfEquals);
-                String value = element.substring(indexOfEquals + 1);
-                if (FILTER_KEY.equals(key)) {
-                    addFilter(value);
-                } else if (SEARCH_TERM_KEY.equals(key)) {
-                    searchTerm = value;
-                }
-                if (parameters.containsKey(key)) {
-                    String[] currentValue = parameters.get(key);
-                    String[] newValue = Arrays.copyOf(currentValue, currentValue.length + 1);
-                    newValue[currentValue.length] = value;
-                    parameters.put(key, newValue);
-                } else {
-                    parameters.put(key, new String[] { value });
-                }
+            if (element.isEmpty()) {
+                continue;
+            }
+            if (++parameterCount > MAX_PARAMETER_COUNT) {
+                throw new IllegalArgumentException("Too many parameters");
+            }
+            int indexOfEquals = element.indexOf('=');
+            if (indexOfEquals == 0) {
+                throw new IllegalArgumentException("Parameter without name");
+            }
+            String key = decode(indexOfEquals < 0 ? element : element.substring(0, indexOfEquals));
+            String value = indexOfEquals < 0 ? "" : decode(element.substring(indexOfEquals + 1));
+            if (FILTER_KEY.equals(key)) {
+                addFilter(value);
+            } else if (SEARCH_TERM_KEY.equals(key) && !parameters.containsKey(key) && !value.isEmpty()) {
+                searchTerm = value;
+            }
+            String[] currentValue = parameters.get(key);
+            if (currentValue != null) {
+                String[] newValue = Arrays.copyOf(currentValue, currentValue.length + 1);
+                newValue[currentValue.length] = value;
+                parameters.put(key, newValue);
+            } else {
+                parameters.put(key, new String[] { value });
             }
         }
     }
 
-    private void addFilter(String value) {
-        int indexOfEncodedEquals = Math.max(value.indexOf("%3d"), value.indexOf("%3D"));
-        if (indexOfEncodedEquals > 0) {
-            addFilterIfValueNotBlank(value, indexOfEncodedEquals, 3);
-        } else if (value.indexOf("=") > 0) {
-            addFilterIfValueNotBlank(value, value.indexOf("="), 1);
+    /**
+     * Decodes a name or a value of the query string: percent-encoded UTF-8 bytes, and + for a space.
+     *
+     * @throws IllegalArgumentException on an invalid escape sequence or a character that is not ASCII
+     */
+    private static String decode(String encoded) {
+        byte[] bytes = new byte[encoded.length()];
+        int length = 0;
+        for (int i = 0; i < encoded.length(); i++) {
+            char c = encoded.charAt(i);
+            if (c == '%') {
+                if (i + 2 >= encoded.length()) {
+                    throw new IllegalArgumentException("Incomplete escape sequence");
+                }
+                bytes[length++] = (byte) (hexDigit(encoded.charAt(i + 1)) * 16 + hexDigit(encoded.charAt(i + 2)));
+                i += 2;
+            } else if (c > 127) {
+                throw new IllegalArgumentException("Character not encoded");
+            } else {
+                bytes[length++] = (byte) (c == '+' ? ' ' : c);
+            }
         }
+        return new String(bytes, 0, length, StandardCharsets.UTF_8);
     }
 
-    private void addFilterIfValueNotBlank(String value, int indexOfEquals, int separatorSize) {
-        if (indexOfEquals + separatorSize < value.length()) {
-            filters.put(value.substring(0, indexOfEquals),
-                    value.substring(indexOfEquals + separatorSize));
+    private static int hexDigit(char c) {
+        if (c >= '0' && c <= '9') {
+            return c - '0';
+        }
+        if (c >= 'a' && c <= 'f') {
+            return c - 'a' + 10;
+        }
+        if (c >= 'A' && c <= 'F') {
+            return c - 'A' + 10;
+        }
+        throw new IllegalArgumentException("Invalid escape sequence");
+    }
+
+    /**
+     * The key of a filter ends at its first equals sign. A filter without value cancels the previous values of its
+     * key: the resources then search without this filter.
+     */
+    private void addFilter(String filter) {
+        int indexOfEquals = filter.indexOf('=');
+        String key = indexOfEquals < 0 ? filter : filter.substring(0, indexOfEquals);
+        String value = indexOfEquals < 0 ? "" : filter.substring(indexOfEquals + 1);
+        if (value.isEmpty()) {
+            filters.remove(key);
+        } else {
+            filters.put(key, value);
         }
     }
 
@@ -233,7 +306,7 @@ public class APICallContext implements Serializable {
     }
 
     /**
-     * @return the full query string
+     * @return the full query string, as received: not decoded
      */
     public String getQueryString() {
         return queryString;
@@ -256,22 +329,33 @@ public class APICallContext implements Serializable {
     }
 
     /**
-     * @return a Map containing the filters of the request as they are set in the query string (f parameter)
+     * @return false if the resources may not all read the query string the same way: it has an invalid escape
+     *         sequence, a character that is not encoded, a parameter without name or too many parameters. The
+     *         filters, the search term and the parameters are then empty, and the call is not authorized.
+     */
+    public boolean isQueryStringValid() {
+        return !invalidQueryString;
+    }
+
+    /**
+     * @return a Map containing the filters of the request as the resources read them from the query string (f
+     *         parameter): decoded, with the last value of each filter
      */
     public Map<String, String> getFilters() {
         return filters;
     }
 
     /**
-     * @return a string containing the search term of the request as it is set in the query string (s parameter)
+     * @return a string containing the search term of the request as the resources read it from the query string (s
+     *         parameter): decoded, the first one
      */
     public String getSearchTerm() {
         return searchTerm;
     }
 
     /**
-     * @return a Map containing the parameters of the request as they are set in the query string (including the filters
-     *         and search terms)
+     * @return a Map containing the parameters of the request as the resources read them from the query string
+     *         (including the filters and search terms): names and values are decoded, in the order of the query string
      */
     public Map<String, String[]> getParameters() {
         return parameters;
