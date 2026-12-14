@@ -55,9 +55,8 @@ class UserPermissionRule implements PermissionRule {
             }
             return false
         } else {
-            if (apiCallContext.getQueryString() != null
-                    && (apiCallContext.getQueryString().contains("d=professional_data")
-                    || apiCallContext.getQueryString().contains("d=personnal_data"))) {
+            def deploys = apiCallContext.getParameters().get("d") as List
+            if (deploys != null && (deploys.contains("professional_data") || deploys.contains("personnal_data"))) {
                 return false
             }
             def filters = apiCallContext.getFilters()

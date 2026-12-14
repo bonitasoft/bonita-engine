@@ -288,6 +288,22 @@ public class PermissionServiceImplTest {
     }
 
     @Test
+    public void isAuthorized_should_return_false_without_any_check_when_the_query_string_is_not_valid()
+            throws Exception {
+        //given
+        final APICallContext apiCallContext = new APICallContext("GET", "bpm", "case", null,
+                "f=user_id%3D4&=x&f=user_id%3D7", "");
+
+        //when
+        final boolean authorized = permissionService.isAuthorized(apiCallContext);
+
+        //then
+        assertThat(authorized).isFalse();
+        verify(permissionService, never()).isAuthorizedByStaticPermissions(any(APICallContext.class));
+        verify(permissionService, never()).checkAPICallWithScript(anyString(), any(APICallContext.class));
+    }
+
+    @Test
     public void isAuthorized_should_return_true_with_profile_check() throws Exception {
         final String sessionUserPermissions = "profile|admin";
         returnPermissionsFor("GET", "bpm", "case", null, List.of(sessionUserPermissions, "check|className"));
