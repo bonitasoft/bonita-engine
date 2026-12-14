@@ -156,7 +156,7 @@ class TaskPermissionRule implements PermissionRule {
         }
     }
 
-    private boolean isArchivedFlowNodeAccessible(ProcessAPI processAPI, long taskId, long currentUserId, String username, Logger logger) throws NotFoundException {
+    protected boolean isArchivedFlowNodeAccessible(ProcessAPI processAPI, long taskId, long currentUserId, String username, Logger logger) throws NotFoundException {
         def archivedFlowNodeInstance = processAPI.getArchivedFlowNodeInstance(taskId)
         if (FlowNodeType.MANUAL_TASK.equals(archivedFlowNodeInstance.getType()) || FlowNodeType.USER_TASK.equals(archivedFlowNodeInstance.getType())) {
             if (currentUserId == archivedFlowNodeInstance.getExecutedBy()) {
@@ -209,7 +209,7 @@ class TaskPermissionRule implements PermissionRule {
         return processAPI.isUserProcessSupervisor(processDefinitionId, currentUserId)
     }
 
-    private boolean isTaskAccessible(ProcessAPI processAPI, String flowNodeIdAsString, long currentUserId, String username, User assignedUser, Logger logger) throws NotFoundException {
+    protected boolean isTaskAccessible(ProcessAPI processAPI, String flowNodeIdAsString, long currentUserId, String username, User assignedUser, Logger logger) throws NotFoundException {
         def long flowNodeId = Long.valueOf(flowNodeIdAsString)
         def instance = processAPI.getFlowNodeInstance(flowNodeId)
         if (instance instanceof HumanTaskInstance) {
