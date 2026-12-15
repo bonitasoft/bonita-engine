@@ -73,7 +73,7 @@ public class TokenValidatorFilter extends ExcludingPatternFilter {
      * The quantifiers of these segments are possessive: the regular expression engine then reads them in a loop,
      * whatever their number, where it would otherwise recurse once per segment.
      */
-    protected static final String TOKEN_VALIDATOR_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps|portal/resource)/(?:(?!API(?:Toolkit|SpringInternal)?/)[^/]++/)++)?(API|APIToolkit)/system/(i18ntranslation|feature|session(/[^/]+)?)/?\\z";
+    protected static final String TOKEN_VALIDATOR_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps|portal/resource)/(?:(?!API(?:Toolkit|SpringInternal)?/)[^/]++/)++)?(API|APIToolkit)/system/(i18ntranslation|feature|session(/[^/]+)?)/?$";
 
     /**
      * Logger

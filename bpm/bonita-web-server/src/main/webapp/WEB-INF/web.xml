@@ -83,7 +83,7 @@
         -->
         <!-- init-param>
             <param-name>excludePattern</param-name>
-            <param-value>^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)/?\z</param-value>
+            <param-value>^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)/?$</param-value>
         </init-param-->
     </filter>
     <!-- Token Filter -->
@@ -101,7 +101,7 @@
         -->
         <!-- init-param>
             <param-name>excludePattern</param-name>
-            <param-value>^/(bonita/)?((apps|portal/resource)/(?:(?!API(?:Toolkit|SpringInternal)?/)[^/]++/)++)?(API|APIToolkit)/system/(i18ntranslation|feature|session(/[^/]+)?)/?\z</param-value>
+            <param-value>^/(bonita/)?((apps|portal/resource)/(?:(?!API(?:Toolkit|SpringInternal)?/)[^/]++/)++)?(API|APIToolkit)/system/(i18ntranslation|feature|session(/[^/]+)?)/?$</param-value>
         </init-param-->
     </filter>
     <filter>
@@ -115,7 +115,7 @@
         -->
         <!-- init-param>
             <param-name>excludePattern</param-name>
-            <param-value>^/(bonita/)?(?:(login\.jsp\z)|(apps/.+/API/)|(portal/resource/.+/API/))</param-value>
+            <param-value>^/(bonita/)?(?:(login\.jsp$)|(apps/.+/API/)|(portal/resource/.+/API/))</param-value>
         </init-param -->
         <init-param>
             <param-name>redirectWhenUnauthorized</param-name>

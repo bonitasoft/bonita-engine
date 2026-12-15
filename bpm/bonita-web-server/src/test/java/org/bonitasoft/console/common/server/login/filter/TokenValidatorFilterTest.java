@@ -640,11 +640,36 @@ public class TokenValidatorFilterTest {
 
     @Test
     public void matchExcludePatterns_should_not_match_a_path_ending_with_a_line_terminator() {
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session")).isTrue();
         assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session%0A")).isFalse();
         assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session%0D%0A")).isFalse();
         assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/feature%0A")).isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/feature%C2%85")).isFalse();
         assertThat(filter.matchExcludePatterns("http://host/bonita/apps/app/API/system/i18ntranslation%E2%80%A8"))
                 .isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/apps/app/API/system/i18ntranslation%E2%80%A9"))
+                .isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_not_match_a_path_with_a_control_character() {
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://host/bonita/apps/app%0A/API/system/session")).isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/apps/app%09/API/system/feature")).isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_ignore_a_final_line_break_with_an_overridden_pattern() throws Exception {
+        //given
+        when(filterConfig.getInitParameter("excludePattern"))
+                .thenReturn("^/(bonita/)?(API|APIToolkit)/system/(i18ntranslation|feature|session)/?$");
+        filter.init(filterConfig);
+
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/feature")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/feature%0A")).isFalse();
+        assertThat(filter.matchExcludePatterns("http://host/bonita/API/system/session/%0D%0A")).isFalse();
     }
 
     @Test
