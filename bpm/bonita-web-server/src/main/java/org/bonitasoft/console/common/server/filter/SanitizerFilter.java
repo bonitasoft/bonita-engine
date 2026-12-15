@@ -85,7 +85,7 @@ public class SanitizerFilter extends ExcludingPatternFilter {
      * web application; an init-parameter is used verbatim and would stop matching. The {@code bonita} literal is
      * load-bearing for that reason: it must match the token {@link URLExcludePattern} replaces.
      */
-    protected static final String SANITIZER_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?API/bpm/process/[0-9]+/expression/[0-9]+/?\\z";
+    protected static final String SANITIZER_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?API/bpm/process/[0-9]+/expression/[0-9]+/?$";
 
     /**
      * Json object mapper

@@ -113,11 +113,45 @@ public class ExcludingPatternFilterTest {
         verifyNoInteractions(chain);
     }
 
+    @Test
+    public void matchExcludePatterns_should_not_match_a_line_break_even_with_a_permissive_pattern() throws Exception {
+        //given
+        var filter = createFilter("MyFilter", false, ".*");
+
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://localhost/foo")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://localhost/foo%0A")).isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_not_match_a_control_character_in_a_path_parameter() throws Exception {
+        //given
+        var filter = createFilter("MyFilter", false, "^/(bonita/)?API/system/feature/?$");
+
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://localhost/bonita/API/system/feature;x=1")).isTrue();
+        assertThat(filter.matchExcludePatterns("http://localhost/bonita/API/system/feature;%0A")).isFalse();
+    }
+
+    @Test
+    public void matchExcludePatterns_should_ignore_a_control_character_in_the_query_string() throws Exception {
+        //given
+        var filter = createFilter("MyFilter", false, "^/(bonita/)?API/system/feature/?$");
+
+        //when-then
+        assertThat(filter.matchExcludePatterns("http://localhost/bonita/API/system/feature?x=%0A")).isTrue();
+    }
+
     private ExcludingPatternFilter createFilter(String filterName) throws ServletException {
         return createFilter(filterName, false);
     }
 
     private ExcludingPatternFilter createFilter(String filterName, boolean filterAgain) throws ServletException {
+        return createFilter(filterName, filterAgain, null);
+    }
+
+    private ExcludingPatternFilter createFilter(String filterName, boolean filterAgain, String defaultExcludedPages)
+            throws ServletException {
         ExcludingPatternFilter filter = new ExcludingPatternFilter() {
 
             @Override
@@ -133,7 +167,7 @@ public class ExcludingPatternFilterTest {
 
             @Override
             public String getDefaultExcludedPages() {
-                return null;
+                return defaultExcludedPages;
             }
         };
         ServletContext servletContext = mock(ServletContext.class);
