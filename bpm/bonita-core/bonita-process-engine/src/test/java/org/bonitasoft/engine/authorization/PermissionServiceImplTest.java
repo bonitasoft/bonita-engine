@@ -288,9 +288,11 @@ public class PermissionServiceImplTest {
     }
 
     @Test
-    public void isAuthorized_should_return_false_without_any_check_when_the_query_string_is_not_valid()
+    public void isAuthorized_should_refuse_without_running_the_rule_when_the_query_string_is_not_valid()
             throws Exception {
         //given
+        returnDynamicPermissionsFor("GET", "bpm", "case", null, List.of("profile|Administrator", "check|className"));
+        returnUserPermissionsFromSession("profile|User");
         final APICallContext apiCallContext = new APICallContext("GET", "bpm", "case", null,
                 "f=user_id%3D4&=x&f=user_id%3D7", "");
 
@@ -299,8 +301,40 @@ public class PermissionServiceImplTest {
 
         //then
         assertThat(authorized).isFalse();
-        verify(permissionService, never()).isAuthorizedByStaticPermissions(any(APICallContext.class));
+        verify(permissionService, never()).getRuleClass(anyString());
+    }
+
+    @Test
+    public void isAuthorized_should_authorize_by_profile_when_the_query_string_is_not_valid() throws Exception {
+        //given
+        returnDynamicPermissionsFor("GET", "bpm", "humanTask", null,
+                List.of("profile|Administrator", "check|className"));
+        returnUserPermissionsFromSession("profile|Administrator");
+        final APICallContext apiCallContext = new APICallContext("GET", "bpm", "humanTask", null,
+                "p=0&c=10&f=rootCaseId=50%", "");
+
+        //when
+        final boolean authorized = permissionService.isAuthorized(apiCallContext);
+
+        //then
+        assertThat(authorized).isTrue();
         verify(permissionService, never()).checkAPICallWithScript(anyString(), any(APICallContext.class));
+    }
+
+    @Test
+    public void isAuthorized_should_use_the_static_permissions_when_the_query_string_is_not_valid()
+            throws Exception {
+        //given
+        returnPermissionsFor("GET", "bpm", "process", null, List.of("process_visualization"));
+        returnUserPermissionsFromSession("process_visualization");
+        final APICallContext apiCallContext = new APICallContext("GET", "bpm", "process", null, "p=0&c=10&s=50%",
+                "");
+
+        //when
+        final boolean authorized = permissionService.isAuthorized(apiCallContext);
+
+        //then
+        assertThat(authorized).isTrue();
     }
 
     @Test
