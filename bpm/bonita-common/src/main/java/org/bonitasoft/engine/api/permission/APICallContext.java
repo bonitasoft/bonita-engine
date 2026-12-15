@@ -331,7 +331,8 @@ public class APICallContext implements Serializable {
     /**
      * @return false if the resources may not all read the query string the same way: it has an invalid escape
      *         sequence, a character that is not encoded, a parameter without name or too many parameters. The
-     *         filters, the search term and the parameters are then empty, and the call is not authorized.
+     *         filters, the search term and the parameters are then empty, and a permission rule is not run: the
+     *         call is not authorized when its authorization depends on a rule.
      */
     public boolean isQueryStringValid() {
         return !invalidQueryString;

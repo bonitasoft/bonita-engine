@@ -107,6 +107,16 @@ public class PermissionServiceImpl implements PermissionService {
 
     protected boolean checkAPICallWithScript(final String className, final APICallContext context)
             throws SExecutionException, ClassNotFoundException {
+        if (!context.isQueryStringValid()) {
+            // the rule would decide on parameters that the resource may read differently
+            // the names come from the URL of the request: no line break in the log
+            log.warn("Unauthorized access to {}: the query string of the request is not valid, the permission rule {}"
+                    + " is not run",
+                    (context.getMethod() + " " + context.getApiName() + "/" + context.getResourceName())
+                            .replaceAll("\\p{Cntrl}", "_"),
+                    className);
+            return false;
+        }
         checkStarted();
         //groovy class loader load class from files and cache then when loaded, no need to do some lazy loading or load all class on start
         Class<?> aClass = getRuleClass(className);
@@ -173,14 +183,6 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public boolean isAuthorized(APICallContext apiCallContext) throws SExecutionException {
-        if (!apiCallContext.isQueryStringValid()) {
-            // the resource may not read the parameters that the checks would read
-            // the names come from the URL of the request: no line break in the log
-            log.warn("Unauthorized access to {}: the query string of the request is not valid",
-                    (apiCallContext.getMethod() + " " + apiCallContext.getApiName() + "/"
-                            + apiCallContext.getResourceName()).replaceAll("\\p{Cntrl}", "_"));
-            return false;
-        }
         if (dynamicPermissionCheck.isEnabled()) {
             // Check if there is an active dynamic permission for this resource:
             final Set<String> resourceDynamicPermissions = getDeclaredPermissions(apiCallContext.getApiName(),
