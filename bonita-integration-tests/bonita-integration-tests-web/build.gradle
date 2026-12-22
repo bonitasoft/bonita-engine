@@ -16,6 +16,8 @@ dependencies {
     testImplementation libs.awaitility
     testImplementation libs.tomcatEmbedCore
     testImplementation libs.junit5params
+    testImplementation libs.springWebMvc
+    testImplementation libs.springWeb
 }
 
 tasks.named('integrationTest') {
