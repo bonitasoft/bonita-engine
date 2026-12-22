@@ -77,7 +77,7 @@ public class JobWrapperTest {
 
     @Before
     public void before() {
-        jobWrapper = new JobWrapper(new JobIdentifier(145, 2, "MyJob"), job, 2, eventService, sessionAccessor,
+        jobWrapper = new JobWrapper(new JobIdentifier(145, "MyJob"), job, eventService,
                 transactionService, persistenceService, jobService);
     }
 
@@ -368,7 +368,7 @@ public class JobWrapperTest {
     }
 
     private JobWrapper wrapperOn(TransactionService transactionService) {
-        return new JobWrapper(new JobIdentifier(145, 2, "MyJob"), job, 2, eventService, sessionAccessor,
+        return new JobWrapper(new JobIdentifier(145, "MyJob"), job, eventService,
                 transactionService, persistenceService, jobService);
     }
 

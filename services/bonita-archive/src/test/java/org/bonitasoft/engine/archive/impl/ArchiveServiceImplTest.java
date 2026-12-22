@@ -23,9 +23,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.bonitasoft.engine.archive.ArchiveInsertRecord;
-import org.bonitasoft.engine.archive.ArchivingStrategy;
 import org.bonitasoft.engine.persistence.ArchivedPersistentObject;
-import org.bonitasoft.engine.services.PersistenceService;
 import org.bonitasoft.engine.transaction.STransactionNotFoundException;
 import org.bonitasoft.engine.transaction.UserTransactionService;
 import org.junit.Test;
@@ -33,15 +31,11 @@ import org.slf4j.LoggerFactory;
 
 public class ArchiveServiceImplTest {
 
-    // Only one test has to survive !
     @Test
     public void should_recordInserts_register_beforeCommitCallable_v2() throws Exception {
-        final PersistenceService definitiveArchivePersistenceService = null;
-        final ArchivingStrategy archivingStrategy = null;
         final UserTransactionService transactionService = mock(UserTransactionService.class);
 
-        ArchiveServiceImpl archiveService = spy(
-                new ArchiveServiceImpl(definitiveArchivePersistenceService, archivingStrategy, transactionService));
+        ArchiveServiceImpl archiveService = spy(new ArchiveServiceImpl(null, null, transactionService));
 
         final ArchivedPersistentObjectWithSetter mockArchivedPersistentObject = mock(
                 ArchivedPersistentObjectWithSetter.class);
@@ -55,7 +49,7 @@ public class ArchiveServiceImplTest {
         archiveService.recordInserts(archiveDate, record);
 
         verify(mockArchivedPersistentObject).setArchiveDate(eq(archiveDate));
-        verify(transactionService, times(1)).registerBeforeCommitCallable(eq(mockBatchArchiveCallable));
+        verify(transactionService).registerBeforeCommitCallable(eq(mockBatchArchiveCallable));
     }
 
     @Test
