@@ -13,14 +13,21 @@
  **/
 package org.bonitasoft.engine.archive.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.bonitasoft.engine.archive.ArchiveInsertRecord;
 import org.bonitasoft.engine.persistence.ArchivedPersistentObject;
+import org.bonitasoft.engine.transaction.STransactionNotFoundException;
 import org.bonitasoft.engine.transaction.UserTransactionService;
 import org.junit.Test;
+import org.slf4j.LoggerFactory;
 
 public class ArchiveServiceImplTest {
 
@@ -45,7 +52,31 @@ public class ArchiveServiceImplTest {
         verify(transactionService).registerBeforeCommitCallable(eq(mockBatchArchiveCallable));
     }
 
-    // Test with exception on TxService
+    @Test
+    public void recordInserts_should_warn_that_the_objects_are_not_archived_when_there_is_no_transaction()
+            throws Exception {
+        //given
+        final UserTransactionService transactionService = mock(UserTransactionService.class);
+        doThrow(new STransactionNotFoundException("No active transaction")).when(transactionService)
+                .registerBeforeCommitCallable(any());
+        ArchiveServiceImpl archiveService = new ArchiveServiceImpl(null, null, transactionService);
+        ArchiveInsertRecord record = new ArchiveInsertRecord(mock(ArchivedPersistentObjectWithSetter.class));
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        Logger logger = (Logger) LoggerFactory.getLogger(ArchiveServiceImpl.class);
+        logger.addAppender(logs);
+        try {
+            //when
+            archiveService.recordInserts(3L, record);
+            //then
+            assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .containsExactly("1 object(s) not archived: no transaction found (No active transaction)");
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+    }
 
     // Seen with Nicolas C. for this "interface extension" :)
     // Needed as the implementation calls setArchiveDate through reflection.

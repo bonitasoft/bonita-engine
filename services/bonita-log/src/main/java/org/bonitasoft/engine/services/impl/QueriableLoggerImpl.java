@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import lombok.extern.slf4j.Slf4j;
 import org.bonitasoft.engine.commons.exceptions.SBonitaRuntimeException;
 import org.bonitasoft.engine.persistence.OrderByType;
 import org.bonitasoft.engine.persistence.QueryOptions;
@@ -41,6 +42,7 @@ import org.bonitasoft.engine.transaction.TransactionService;
  * @author Matthieu Chaffotte
  * @author Celine Souchet
  */
+@Slf4j
 public class QueriableLoggerImpl implements QueriableLoggerService {
 
     private final PersistenceService persistenceService;
@@ -102,12 +104,18 @@ public class QueriableLoggerImpl implements QueriableLoggerService {
 
     private synchronized BatchLogSynchronization getBatchLogSynchronization() {
         BatchLogSynchronization synchronization = synchronizations.get();
-        if (synchronization == null) {
-            synchronization = new BatchLogSynchronization(persistenceService, this);
-            synchronizations.set(synchronization);
-            registerSynchronization(synchronization);
+        if (synchronization != null && !synchronization.isCompleted()) {
+            return synchronization;
         }
-        return synchronization;
+        BatchLogSynchronization newSynchronization = new BatchLogSynchronization(persistenceService, this);
+        // registered before it is kept: a synchronization that failed to register would never complete
+        registerSynchronization(newSynchronization);
+        synchronizations.set(newSynchronization);
+        if (synchronization != null) {
+            log.warn("The queriable log synchronization of this thread was completed by another thread, "
+                    + "typically after a JTA transaction timeout: a new one is registered.");
+        }
+        return newSynchronization;
     }
 
     private void registerSynchronization(BatchLogSynchronization synchro) {

@@ -16,6 +16,8 @@ dependencies {
     testImplementation libs.assertj
     testImplementation libs.mockitoCore
     testImplementation libs.logback
+    testImplementation libs.narayanaJta
+    testImplementation libs.jbossLogging
 
     annotationProcessor libs.lombok
     compileOnly libs.lombok
