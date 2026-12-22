@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -31,11 +32,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 
+import javax.transaction.Status;
+
 import org.bonitasoft.engine.dependency.impl.PlatformDependencyService;
 import org.bonitasoft.engine.dependency.impl.TenantDependencyService;
 import org.bonitasoft.engine.events.EventService;
 import org.bonitasoft.engine.service.BroadcastService;
 import org.bonitasoft.engine.sessionaccessor.SessionAccessor;
+import org.bonitasoft.engine.transaction.STransactionNotFoundException;
 import org.bonitasoft.engine.transaction.UserTransactionService;
 import org.junit.After;
 import org.junit.Before;
@@ -312,6 +316,71 @@ public class ClassLoaderServiceImplTest {
         classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 42));
 
         assertThat(synchronizationArgumentCaptor.getAllValues()).hasSize(2);
+    }
+
+    @Test
+    public void refreshClassLoaderAfterUpdate_should_register_a_new_synchronization_when_the_one_of_the_thread_was_completed_by_another_thread()
+            throws Exception {
+        // given
+        doNothing().when(userTransactionService).registerBonitaSynchronization(synchronizationArgumentCaptor.capture());
+        classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 42));
+        RefreshClassloaderSynchronization timedOutSynchronization = synchronizationArgumentCaptor.getValue();
+        Thread reaper = new Thread(() -> timedOutSynchronization.afterCompletion(Status.STATUS_ROLLEDBACK));
+        reaper.start();
+        reaper.join();
+        systemOutRule.clearLog();
+
+        // when
+        classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 43));
+
+        // then
+        assertThat(synchronizationArgumentCaptor.getAllValues()).hasSize(2);
+        RefreshClassloaderSynchronization newSynchronization = synchronizationArgumentCaptor.getValue();
+        assertThat(newSynchronization).isNotSameAs(timedOutSynchronization);
+        assertThat(newSynchronization.getIdentifiers()).containsExactly(identifier(PROCESS, 43L));
+        assertThat(systemOutRule.getLog()).contains("WARN")
+                .contains("The classloader refresh synchronization of this thread was completed by another thread, "
+                        + "typically after a JTA transaction timeout: a new one is registered.");
+    }
+
+    @Test
+    public void refreshClassLoaderAfterUpdate_should_register_a_new_synchronization_when_the_registration_of_the_previous_one_failed()
+            throws Exception {
+        // given
+        doThrow(new STransactionNotFoundException("transaction rolled back by the reaper")).doNothing()
+                .when(userTransactionService).registerBonitaSynchronization(synchronizationArgumentCaptor.capture());
+        assertThatThrownBy(() -> classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 42)))
+                .isInstanceOf(SClassLoaderException.class);
+
+        // when
+        classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 43));
+
+        // then
+        assertThat(synchronizationArgumentCaptor.getAllValues()).hasSize(2);
+        assertThat(synchronizationArgumentCaptor.getValue().getIdentifiers())
+                .containsExactly(identifier(PROCESS, 43L));
+    }
+
+    @Test
+    public void refreshClassLoaderAfterUpdate_should_not_warn_when_the_synchronization_replacing_a_completed_one_cannot_be_registered()
+            throws Exception {
+        // given
+        doNothing().when(userTransactionService).registerBonitaSynchronization(synchronizationArgumentCaptor.capture());
+        classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 42));
+        RefreshClassloaderSynchronization timedOutSynchronization = synchronizationArgumentCaptor.getValue();
+        Thread reaper = new Thread(() -> timedOutSynchronization.afterCompletion(Status.STATUS_ROLLEDBACK));
+        reaper.start();
+        reaper.join();
+        doThrow(new STransactionNotFoundException("transaction rolled back by the reaper"))
+                .when(userTransactionService).registerBonitaSynchronization(any());
+        systemOutRule.clearLog();
+
+        // when-then
+        assertThatThrownBy(() -> classLoaderService.refreshClassLoaderAfterUpdate(identifier(PROCESS, 43)))
+                .isInstanceOf(SClassLoaderException.class);
+
+        // then
+        assertThat(systemOutRule.getLog()).doesNotContain("completed by another thread");
     }
 
     @Test

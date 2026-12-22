@@ -398,12 +398,19 @@ public class ClassLoaderServiceImpl implements ClassLoaderService {
             throws STransactionNotFoundException, STenantIdNotSetException {
         synchronized (synchroLock) {
             RefreshClassloaderSynchronization refreshTaskSynchronization = currentRefreshTask.get();
-            if (refreshTaskSynchronization == null) {
+            boolean completedByAnotherThread = refreshTaskSynchronization != null
+                    && refreshTaskSynchronization.isCompleted();
+            if (refreshTaskSynchronization == null || completedByAnotherThread) {
                 RefreshClassLoaderTask callable = new RefreshClassLoaderTask(identifier);
                 refreshTaskSynchronization = new RefreshClassloaderSynchronization(this, broadcastService, callable,
                         classLoaderUpdater, getTenantId(identifier.getType()), identifier);
+                // registered before it is kept: a synchronization that failed to register would never complete
                 userTransactionService.registerBonitaSynchronization(refreshTaskSynchronization);
                 currentRefreshTask.set(refreshTaskSynchronization);
+                if (completedByAnotherThread) {
+                    log.warn("The classloader refresh synchronization of this thread was completed by another thread, "
+                            + "typically after a JTA transaction timeout: a new one is registered.");
+                }
             } else {
                 refreshTaskSynchronization.addClassloaderToRefresh(identifier);
             }

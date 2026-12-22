@@ -33,6 +33,12 @@ class BatchLogSynchronization implements BonitaTransactionSynchronization {
     private QueriableLoggerImpl queriableLogger;
     private final List<SQueriableLog> logs = new ArrayList<>();
 
+    /**
+     * Set by {@link #afterCompletion(int)}, which may run on another thread than the one that registered this
+     * synchronization: Narayana's transaction reaper runs it on its own thread when a transaction times out.
+     */
+    private volatile boolean completed;
+
     public BatchLogSynchronization(PersistenceService persistenceService, QueriableLoggerImpl queriableLogger) {
         super();
         this.persistenceService = persistenceService;
@@ -41,6 +47,8 @@ class BatchLogSynchronization implements BonitaTransactionSynchronization {
 
     @Override
     public void afterCompletion(final int transactionState) {
+        completed = true;
+        logs.clear();
         queriableLogger.clearSynchronization();
     }
 
@@ -59,6 +67,10 @@ class BatchLogSynchronization implements BonitaTransactionSynchronization {
 
     public void addLog(final SQueriableLog sQueriableLog) {
         logs.add(sQueriableLog);
+    }
+
+    boolean isCompleted() {
+        return completed;
     }
 
     List<SQueriableLog> getLogs() {
