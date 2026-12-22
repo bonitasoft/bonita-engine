@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.Serializable;
@@ -141,20 +142,27 @@ class UserTaskExecutionControllerTest extends AbstractControllerTest<UserTaskExe
 
     @Test
     void should_respond_400_Bad_request_when_contract_is_not_valid() throws Exception {
+        //given
         when(processAPI.getUserTaskContract(TASK_ID)).thenReturn(contractDefinition);
         doThrow(new ContractViolationException("aMessage", "aMessage",
                 Arrays.asList("first explanation", "second explanation"), null))
                 .when(processAPI).executeUserTask(anyLong(), anyLong(), any(Map.class));
 
+        //when-then
         final String log = tapSystemOut(() -> mockMvc
                 .perform(post("/APISpringInternal/bpm/userTask/" + TASK_ID + "/execution")
                         .sessionAttrs(sessionAttributes)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"key\": \"value\"}"))
-                // Note: Exception response format in MockMvc may differ from runtime,
-                // so we only verify the status code as per the conversion guide's recommendation
-                .andExpect(status().isBadRequest()));
+                .andExpect(status().isBadRequest())
+                .andExpect(content().json("""
+                        {
+                            "exception": "class org.bonitasoft.engine.bpm.contract.ContractViolationException",
+                            "message": "aMessage",
+                            "explanations": ["first explanation", "second explanation"]
+                        }""", true)));
 
+        //then
         assertThat(log).containsPattern("INFO.*\nExplanations:\nfirst explanation\nsecond explanation");
     }
 

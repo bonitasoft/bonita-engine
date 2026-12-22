@@ -13,6 +13,7 @@
 	<logger name="org.bonitasoft.console.common.server.utils" level="DEBUG" />
 	<logger name="org.bonitasoft.web.rest.server.api.bpm.process" level="INFO" />
 	<logger name="org.bonitasoft.web.rest.server.api.resource" level="INFO" />
+	<logger name="org.bonitasoft.web.rest.server.api.SpringRestResponseEntityExceptionHandler" level="INFO" />
 	<logger name="org.bonitasoft.console.common.server.login.servlet" level="TRACE" />
 	<logger name="org.bonitasoft.console.common.server.filter.SanitizerFilter" level="DEBUG" />
 
