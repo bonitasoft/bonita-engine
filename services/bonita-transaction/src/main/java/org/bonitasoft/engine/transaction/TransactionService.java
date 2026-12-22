@@ -20,14 +20,21 @@ package org.bonitasoft.engine.transaction;
 public interface TransactionService extends UserTransactionService {
 
     /**
-     * Create a new transaction and associate it with the current thread.
+     * Open a Bonita scope on the current thread: create a new transaction and associate it with the thread, or, when
+     * a transaction managed outside of Bonita is already active, open the scope on it.
      *
-     * @throws STransactionCreationException
+     * @throws STransactionCreationException if a Bonita scope is already open on the thread (nested calls are not
+     *         supported), or if the transaction cannot be created
      */
     void begin() throws STransactionCreationException;
 
     /**
-     * Complete the transaction : either commit or rollback.
+     * Complete the Bonita scope opened by {@link #begin()}: execute the callables registered with
+     * {@link UserTransactionService#registerBeforeCommitCallable(java.util.concurrent.Callable)}, then either commit or
+     * roll back the transaction.
+     * When the transaction is managed outside of Bonita, only the callables are executed, and only while the
+     * transaction is active: its commit or rollback is left to its owner. In that case, if one of them fails, the
+     * transaction is marked rollback-only before the exception is thrown.
      *
      * @throws STransactionCommitException
      * @throws STransactionRollbackException

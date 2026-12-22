@@ -14,6 +14,7 @@
 package org.bonitasoft.engine.transaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.*;
@@ -30,6 +31,10 @@ import javax.transaction.Transaction;
 import javax.transaction.TransactionManager;
 import javax.transaction.xa.XAResource;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -37,6 +42,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.slf4j.LoggerFactory;
 
 @RunWith(MockitoJUnitRunner.class)
 public class JTATransactionServiceImplTest {
@@ -180,7 +186,8 @@ public class JTATransactionServiceImplTest {
 
     @Test
     public void should_call_beforeCommitCallable_on_complete() throws Exception {
-        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        doReturn(Status.STATUS_NO_TRANSACTION).doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
         txService.registerBeforeCommitCallable(beforeCommitCallable);
 
         txService.complete();
@@ -190,7 +197,8 @@ public class JTATransactionServiceImplTest {
 
     @Test
     public void should_not_call_beforeCommitCallable_when_transaction_is_rollbacked() throws Exception {
-        doReturn(Status.STATUS_MARKED_ROLLBACK).when(txManager).getStatus();
+        doReturn(Status.STATUS_NO_TRANSACTION).doReturn(Status.STATUS_MARKED_ROLLBACK).when(txManager).getStatus();
+        txService.begin();
         txService.registerBeforeCommitCallable(beforeCommitCallable);
 
         txService.complete();
@@ -228,7 +236,8 @@ public class JTATransactionServiceImplTest {
     @Test
     public void should_commit_even_when_exception_on_commit_callable() throws Exception {
         //given
-        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        doReturn(Status.STATUS_NO_TRANSACTION).doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
         txService.registerBeforeCommitCallable(beforeCommitCallable);
         doThrow(Exception.class).when(beforeCommitCallable).call();
         //when
@@ -239,6 +248,148 @@ public class JTATransactionServiceImplTest {
         }
         //then
         verify(txManager).commit();
+    }
+
+    @Test
+    public void complete_should_execute_beforeCommitCallables_without_committing_when_transaction_is_externally_managed()
+            throws Exception {
+        //given
+        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        //when
+        txService.complete();
+        //then
+        verify(beforeCommitCallable).call();
+        verify(txManager, never()).commit();
+        verify(txManager, never()).rollback();
+    }
+
+    @Test
+    public void complete_should_not_execute_beforeCommitCallables_when_externally_managed_transaction_is_marked_rollback()
+            throws Exception {
+        //given
+        doReturn(Status.STATUS_ACTIVE).doReturn(Status.STATUS_MARKED_ROLLBACK).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        //when
+        txService.complete();
+        //then
+        verify(beforeCommitCallable, never()).call();
+        verify(txManager, never()).rollback();
+    }
+
+    @Test
+    public void complete_should_not_execute_beforeCommitCallables_when_externally_managed_transaction_is_no_longer_active()
+            throws Exception {
+        //given
+        doReturn(Status.STATUS_ACTIVE).doReturn(Status.STATUS_ROLLEDBACK).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        //when
+        txService.complete();
+        //then
+        verify(beforeCommitCallable, never()).call();
+    }
+
+    @Test
+    public void complete_should_throw_and_reset_the_context_when_a_beforeCommitCallable_fails_in_an_externally_managed_transaction()
+            throws Exception {
+        //given
+        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        doThrow(Exception.class).when(beforeCommitCallable).call();
+        //when
+        Throwable thrown = catchThrowable(() -> txService.complete());
+        //then
+        assertThat(thrown).isInstanceOf(STransactionCommitException.class);
+        assertThat(txService.getTransactionServiceContext().isInScopeOfBonitaTransaction).isFalse();
+        assertThat(txService.getTransactionServiceContext().beforeCommitCallables).isEmpty();
+        verify(txManager, never()).commit();
+    }
+
+    @Test
+    public void complete_should_mark_the_externally_managed_transaction_rollback_only_when_a_beforeCommitCallable_fails()
+            throws Exception {
+        //given
+        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        doThrow(Exception.class).when(beforeCommitCallable).call();
+        //when
+        Throwable thrown = catchThrowable(() -> txService.complete());
+        //then
+        assertThat(thrown).isInstanceOf(STransactionCommitException.class);
+        verify(txManager).setRollbackOnly();
+    }
+
+    @Test
+    public void complete_should_keep_the_callable_failure_when_the_externally_managed_transaction_cannot_be_marked_rollback_only()
+            throws Exception {
+        //given
+        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        doThrow(Exception.class).when(beforeCommitCallable).call();
+        SystemException rollbackFailure = new SystemException("cannot mark rollback-only");
+        doThrow(rollbackFailure).when(txManager).setRollbackOnly();
+        //when
+        Throwable thrown = catchThrowable(() -> txService.complete());
+        //then
+        assertThat(thrown).isInstanceOf(STransactionCommitException.class);
+        assertThat(thrown.getSuppressed()).containsExactly(rollbackFailure);
+    }
+
+    @Test
+    public void begin_should_not_reset_the_open_scope_when_a_nested_call_fails() throws Exception {
+        //given an externally managed scope, open, with a registered callable
+        doReturn(Status.STATUS_ACTIVE).when(txManager).getStatus();
+        txService.begin();
+        txService.registerBeforeCommitCallable(beforeCommitCallable);
+        //when
+        Throwable thrown = catchThrowable(() -> txService.begin());
+        //then
+        assertThat(thrown).isInstanceOf(STransactionCreationException.class)
+                .hasMessageContaining("nested calls");
+        assertThat(txService.getTransactionServiceContext().isInScopeOfBonitaTransaction).isTrue();
+        assertThat(txService.getTransactionServiceContext().externallyManaged).isTrue();
+        assertThat(txService.getTransactionServiceContext().beforeCommitCallables)
+                .containsExactly(beforeCommitCallable);
+        txService.complete();
+        verify(beforeCommitCallable).call();
+        verify(txManager, never()).commit();
+    }
+
+    @Test
+    public void registerBeforeCommitCallable_should_drop_the_callable_when_no_bonita_transaction_was_begun()
+            throws Exception {
+        //given a transaction on the thread (see before()), and no begin() on the transaction service
+        ListAppender<ILoggingEvent> logs = captureLogsOf(JTATransactionServiceImpl.class);
+        try {
+            //when
+            txService.registerBeforeCommitCallable(beforeCommitCallable);
+            //then
+            assertThat(txService.getTransactionServiceContext().beforeCommitCallables).isEmpty();
+            verify(beforeCommitCallable, never()).call();
+            assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
+                    .extracting(ILoggingEvent::getFormattedMessage).singleElement().asString()
+                    .contains("dropped", "lost", beforeCommitCallable.toString());
+        } finally {
+            stopCapturingLogsOf(JTATransactionServiceImpl.class, logs);
+        }
+    }
+
+    static ListAppender<ILoggingEvent> captureLogsOf(Class<?> loggerClass) {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        ((Logger) LoggerFactory.getLogger(loggerClass)).addAppender(appender);
+        return appender;
+    }
+
+    static void stopCapturingLogsOf(Class<?> loggerClass, ListAppender<ILoggingEvent> appender) {
+        ((Logger) LoggerFactory.getLogger(loggerClass)).detachAppender(appender);
+        appender.stop();
     }
 
     @Test

@@ -16,6 +16,7 @@ package org.bonitasoft.engine.archive.impl;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 
 import org.bonitasoft.engine.archive.ArchiveInsertRecord;
 import org.bonitasoft.engine.persistence.ArchivedPersistentObject;
@@ -72,6 +73,20 @@ public class BatchArchiveCallable implements Callable<Void> {
 
     public boolean hasObjects() {
         return archivedObjects != null && !archivedObjects.isEmpty();
+    }
+
+    /**
+     * @return the number and the types of the objects to archive, for a message that reports them lost.
+     */
+    @Override
+    public String toString() {
+        if (archivedObjects == null) {
+            return "BatchArchiveCallable[0 archived object(s)]";
+        }
+        return "BatchArchiveCallable[" + archivedObjects.size() + " archived object(s): "
+                + archivedObjects.stream().map(o -> o.getClass().getSimpleName()).distinct()
+                        .collect(Collectors.joining(", "))
+                + "]";
     }
 
 }

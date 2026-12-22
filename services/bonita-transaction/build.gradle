@@ -9,5 +9,5 @@ dependencies {
     testImplementation libs.assertj
     testImplementation libs.narayanaJta
     testImplementation libs.jbossLogging
-    testRuntimeOnly libs.logback
+    testImplementation libs.logback
 }
