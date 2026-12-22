@@ -30,7 +30,6 @@ import org.bonitasoft.console.common.server.preferences.properties.PropertiesFac
 import org.bonitasoft.console.common.server.utils.ContractTypeConverter;
 import org.bonitasoft.engine.api.ProcessAPI;
 import org.bonitasoft.engine.bpm.contract.ContractDefinition;
-import org.bonitasoft.engine.bpm.contract.ContractViolationException;
 import org.bonitasoft.engine.bpm.process.ProcessExecutionException;
 import org.bonitasoft.engine.exception.BonitaException;
 import org.bonitasoft.web.rest.server.api.AbstractRESTController;
@@ -64,7 +63,7 @@ public class ProcessInstantiationController extends AbstractRESTController {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProcessInstantiationController.class);
     private static final String CASE_ID_ATTRIBUTE = "caseId";
     private static final long NO_RETRY_AFTER = -1L;
-    protected final ContractTypeConverter typeConverterUtil = new ContractTypeConverter(
+    protected ContractTypeConverter typeConverterUtil = new ContractTypeConverter(
             ContractTypeConverter.ISO_8601_DATE_PATTERNS);
 
     @PostMapping
@@ -90,6 +89,8 @@ public class ProcessInstantiationController extends AbstractRESTController {
                 processInstanceId = processAPI.startProcessWithInputs(userId, processDefinitionId, processedInputs)
                         .getId();
             }
+            // Only once the process is started: after a failure, the client can submit the same uploaded files again
+            typeConverterUtil.deleteTemporaryFiles(inputs);
 
             final ObjectNode returnedObject = JsonNodeFactory.instance.objectNode();
             returnedObject.put(CASE_ID_ATTRIBUTE, processInstanceId);
@@ -105,13 +106,6 @@ public class ProcessInstantiationController extends AbstractRESTController {
             }
             // Avoid throwing original exception that may contain sensitive information unwanted in the HTTP response
             throw new ProcessExecutionException(errorMessage + " (consult the logs for more information).");
-        } catch (final ContractViolationException e) {
-            // Re-throw as a specific exception to be handled by the global exception
-            // handler
-            throw new IllegalArgumentException(e.getMessage(), e);
-        } finally {
-            // clean temp files
-            typeConverterUtil.deleteTemporaryFiles(inputs);
         }
     }
 

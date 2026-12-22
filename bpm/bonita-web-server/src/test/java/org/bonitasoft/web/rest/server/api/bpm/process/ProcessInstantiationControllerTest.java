@@ -21,9 +21,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.bonitasoft.console.common.server.i18n.I18n;
+import org.bonitasoft.console.common.server.utils.ContractTypeConverter;
 import org.bonitasoft.engine.api.ProcessAPI;
 import org.bonitasoft.engine.bpm.contract.ContractDefinition;
 import org.bonitasoft.engine.bpm.contract.ContractViolationException;
@@ -45,6 +47,8 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
     @Mock
     private ContractDefinition contractDefinition;
 
+    private ContractTypeConverter typeConverter;
+
     @BeforeAll
     public static void initClass() {
         I18n.getInstance();
@@ -54,6 +58,8 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
     protected ProcessInstantiationController createController() {
         ProcessInstantiationController controller = spy(new ProcessInstantiationController());
         doReturn(3L).when(controller).getMaxFileSize();
+        typeConverter = spy(controller.typeConverterUtil);
+        controller.typeConverterUtil = typeConverter;
         return controller;
     }
 
@@ -107,6 +113,7 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
                         {"caseId": 12}""", true));
 
         verify(processAPI).startProcessWithInputs(eq(PROCESS_DEFINITION_ID), eq(expectedComplexInput));
+        verify(typeConverter).deleteTemporaryFiles(expectedComplexInput);
     }
 
     @Test
@@ -148,6 +155,9 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
                 .content(aComplexInputAsJson()))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(content().string("Case creation limit reached."));
+
+        // The client is told to retry: it must be able to submit the same uploaded files
+        verify(typeConverter, never()).deleteTemporaryFiles(any());
     }
 
     @Test
@@ -166,29 +176,32 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
                 .andExpect(jsonPath("$.exception").value(ProcessExecutionException.class.toString()))
                 .andExpect(jsonPath("$.message")
                         .value("Unable to start the process with ID 2 (consult the logs for more information)."));
+
+        verify(typeConverter, never()).deleteTemporaryFiles(any());
     }
 
     @Test
-    public void should_handle_contract_violation_exception() throws Exception {
+    public void should_return_explanations_and_not_the_login_when_contract_is_violated() throws Exception {
+        //given
         final ContractViolationException exception = new ContractViolationException(
-                "Contract validation failed",
-                "Detailed message about contract violations",
-                Collections.emptyList(),
+                "Error while validating constraints",
+                "Error while validating constraints: nameInst minimum length is 4 ",
+                List.of("nameInst minimum length is 4 "),
                 null);
+        // The engine sets the login of the connected user on the exceptions it throws, and getMessage() exposes it
+        exception.setUserName("walter.bates");
+        when(processAPI.startProcessWithInputs(anyLong(), any())).thenThrow(exception);
 
-        when(processAPI.getProcessContract(PROCESS_DEFINITION_ID)).thenReturn(contractDefinition);
-        when(processAPI.startProcessWithInputs(anyLong(), anyMap()))
-                .thenThrow(exception);
-
-        // ContractViolationException is wrapped in BonitaException and handled by the
-        // global exception handler as HTTP 500
+        //when-then
         mockMvc.perform(post("/APISpringInternal/bpm/process/" + PROCESS_DEFINITION_ID + "/instantiation")
-                .sessionAttrs(sessionAttributes)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(aComplexInputAsJson()))
+                .sessionAttrs(sessionAttributes))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.exception").value(IllegalArgumentException.class.toString()))
-                .andExpect(jsonPath("$.message").value("Detailed message about contract violations"));
+                .andExpect(content().json("""
+                        {
+                            "exception": "class org.bonitasoft.engine.bpm.contract.ContractViolationException",
+                            "message": "Error while validating constraints",
+                            "explanations": ["nameInst minimum length is 4 "]
+                        }""", true));
     }
 
     @Test

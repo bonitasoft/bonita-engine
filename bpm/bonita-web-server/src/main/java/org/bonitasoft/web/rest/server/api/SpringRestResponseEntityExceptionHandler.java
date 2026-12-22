@@ -24,6 +24,7 @@ import javax.servlet.http.HttpSession;
 
 import lombok.extern.slf4j.Slf4j;
 import org.bonitasoft.console.common.server.utils.SessionUtil;
+import org.bonitasoft.engine.bpm.contract.ContractViolationException;
 import org.bonitasoft.engine.bpm.flownode.ActivityInstanceNotFoundException;
 import org.bonitasoft.engine.business.data.BusinessDataCrudOperationException;
 import org.bonitasoft.engine.business.data.InvalidBusinessDataModelException;
@@ -33,8 +34,10 @@ import org.bonitasoft.engine.exception.NotFoundException;
 import org.bonitasoft.engine.exception.TenantStatusException;
 import org.bonitasoft.engine.exception.UnavailableLockException;
 import org.bonitasoft.engine.session.InvalidSessionException;
+import org.bonitasoft.web.rest.server.api.resource.ErrorMessageWithExplanations;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.util.ClassUtils;
@@ -80,6 +83,17 @@ public class SpringRestResponseEntityExceptionHandler extends ResponseEntityExce
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Object> handleIllegalArgumentException(IllegalArgumentException e) {
         return generateErrorResponse(e.getClass().getName(), HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(ContractViolationException.class)
+    public ResponseEntity<ErrorMessageWithExplanations> handleContractViolation(ContractViolationException e) {
+        log.info("{}\nExplanations:\n{}", e.getSimpleMessage(), String.join("\n", e.getExplanations()));
+        final ErrorMessageWithExplanations errorMessage = new ErrorMessageWithExplanations(e);
+        // Not getMessage(): it starts with the exception context, which contains the login of the connected user
+        errorMessage.setMessage(e.getSimpleMessage());
+        errorMessage.setExplanations(e.getExplanations());
+        // Explicit content type: otherwise a client that does not accept JSON gets a 500 instead of the violation
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(errorMessage);
     }
 
     private static final Map<String, String> parameterErrorNames = Map.of("c", "count", "p", "page");

@@ -25,14 +25,10 @@ import org.bonitasoft.console.common.server.preferences.properties.PropertiesFac
 import org.bonitasoft.console.common.server.utils.ContractTypeConverter;
 import org.bonitasoft.engine.api.ProcessAPI;
 import org.bonitasoft.engine.bpm.contract.ContractDefinition;
-import org.bonitasoft.engine.bpm.contract.ContractViolationException;
 import org.bonitasoft.engine.bpm.flownode.FlowNodeExecutionException;
 import org.bonitasoft.engine.exception.BonitaException;
 import org.bonitasoft.web.rest.server.api.AbstractRESTController;
-import org.bonitasoft.web.rest.server.api.resource.ErrorMessageWithExplanations;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -95,33 +91,12 @@ public class UserTaskExecutionController extends AbstractRESTController {
             log.error("{}. Caused by: {}", errorMessage, e.getMessage());
             // Avoid throwing original exception that may contain sensitive information unwanted in the HTTP response
             throw new FlowNodeExecutionException(errorMessage + " (consult the logs for more information).");
-        } catch (final ContractViolationException e) {
-            logContractViolation(e);
-            throw e;
         }
     }
 
     // Visible for testing
     protected long getMaxSize() {
         return PropertiesFactory.getConsoleProperties().getMaxSize();
-    }
-
-    private void logContractViolation(final ContractViolationException e) {
-        if (log.isInfoEnabled()) {
-            final StringBuilder explanations = new StringBuilder();
-            for (final String explanation : e.getExplanations()) {
-                explanations.append(explanation).append("\n");
-            }
-            log.info("{}\nExplanations:\n{}", e.getSimpleMessage(), explanations);
-        }
-    }
-
-    @ExceptionHandler(ContractViolationException.class)
-    public ResponseEntity<ErrorMessageWithExplanations> handleContractViolation(ContractViolationException e) {
-        final ErrorMessageWithExplanations errorMessage = new ErrorMessageWithExplanations(e);
-        errorMessage.setMessage(e.getSimpleMessage());
-        errorMessage.setExplanations(e.getExplanations());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMessage);
     }
 
 }
