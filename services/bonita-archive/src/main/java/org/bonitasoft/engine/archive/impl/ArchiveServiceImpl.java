@@ -73,11 +73,8 @@ public class ArchiveServiceImpl implements ArchiveService {
             try {
                 transactionService.registerBeforeCommitCallable(callable);
             } catch (final STransactionNotFoundException e) {
-                if (log.isTraceEnabled()) {
-                    log.error(
-                            "Unable to register the beforeCommitCallable to log queriable logs: transaction not found",
-                            e);
-                }
+                log.warn("{} object(s) not archived: no transaction found ({})", records.length, e.getMessage());
+                log.debug("Archives not written, cause:", e);
             }
         }
 

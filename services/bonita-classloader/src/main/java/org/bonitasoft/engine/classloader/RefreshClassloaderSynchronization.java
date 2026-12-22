@@ -37,6 +37,12 @@ class RefreshClassloaderSynchronization implements BonitaTransactionSynchronizat
     private final RefreshClassLoaderTask callable;
     private final Set<ClassLoaderIdentifier> identifiers = new HashSet<>();
 
+    /**
+     * Set by {@link #afterCompletion(int)}, which may run on another thread than the one that registered this
+     * synchronization: Narayana's transaction reaper runs it on its own thread when a transaction times out.
+     */
+    private volatile boolean completed;
+
     public RefreshClassloaderSynchronization(ClassLoaderServiceImpl classLoaderService,
             BroadcastService broadcastService,
             RefreshClassLoaderTask callable,
@@ -51,6 +57,7 @@ class RefreshClassloaderSynchronization implements BonitaTransactionSynchronizat
 
     @Override
     public void afterCompletion(final int txState) {
+        completed = true;
         classLoaderService.removeRefreshClassLoaderSynchronization();
         if (txState == Status.STATUS_COMMITTED) {
             //we use the ClassLoaderUpdater to refresh those classloader in an other thread/transaction.
@@ -71,6 +78,10 @@ class RefreshClassloaderSynchronization implements BonitaTransactionSynchronizat
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             throw new SBonitaRuntimeException("Unable to refresh the classloaders on all nodes: " + identifiers, e);
         }
+    }
+
+    boolean isCompleted() {
+        return completed;
     }
 
     //Testing purpose only

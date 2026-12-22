@@ -54,9 +54,10 @@ public class JTATransactionServiceImpl implements TransactionService {
     @Override
     public void begin() throws STransactionCreationException {
         final TransactionServiceContext txContext = getTransactionServiceContext();
+        // before the try: a nested call fails without resetting the context of the scope that is still open
+        checkForNestedBonitaTransaction(txContext);
         try {
             int status = txManager.getStatus();
-            checkForNestedBonitaTransaction(txContext, status);
             clearPreviousTransaction(status);
             initTxContext(txContext, status);
             if (txContext.externallyManaged) {
@@ -131,15 +132,23 @@ public class JTATransactionServiceImpl implements TransactionService {
         txContext.beforeCommitCallables.clear();
     }
 
-    private void checkForNestedBonitaTransaction(TransactionServiceContext txContext, int status)
+    private void checkForNestedBonitaTransaction(TransactionServiceContext txContext)
             throws STransactionCreationException {
         if (txContext.isInScopeOfBonitaTransaction) {
-            String message = "We do not support nested calls to the transaction service. Current state is: " + status
-                    + ". ";
+            String message = "We do not support nested calls to the transaction service. Current state is: "
+                    + getStatusForLog() + ". ";
             if (log.isTraceEnabled()) {
                 message += "Last begin made by: " + txContext.stackTraceThatMadeLastBegin;
             }
             throw new STransactionCreationException(message);
+        }
+    }
+
+    private String getStatusForLog() {
+        try {
+            return String.valueOf(txManager.getStatus());
+        } catch (final SystemException | RuntimeException e) {
+            return "unknown (" + e.getMessage() + ")";
         }
     }
 
@@ -168,7 +177,12 @@ public class JTATransactionServiceImpl implements TransactionService {
                 throw new STransactionCommitException("No transaction started.");
             }
             if (txContext.externallyManaged) {
-                return; // We do not manage the transaction boundaries
+                // We do not manage the transaction boundaries, but what was registered in our scope to be done before
+                // commit (the archives, among others) must still be done in the transaction, while it can commit
+                if (status == Status.STATUS_ACTIVE) {
+                    executeBeforeCommitCallablesOfExternallyManagedTransaction(txContext);
+                }
+                return;
             }
             if (status == Status.STATUS_MARKED_ROLLBACK) {
                 log.trace("Rolling back transaction in thread {} (txId={})", Thread.currentThread().getId(), txId);
@@ -206,6 +220,24 @@ public class JTATransactionServiceImpl implements TransactionService {
             } catch (Exception e) {
                 throw new STransactionCommitException("Exception while executing callable in beforeCommit phase", e);
             }
+        }
+    }
+
+    private void executeBeforeCommitCallablesOfExternallyManagedTransaction(TransactionServiceContext txContext)
+            throws STransactionCommitException {
+        try {
+            executeBeforeCommitCallables(txContext);
+        } catch (final STransactionCommitException e) {
+            // its owner commits it: what was done in our scope must not be committed without what the callables
+            // failed to do
+            try {
+                txManager.setRollbackOnly();
+            } catch (final IllegalStateException | SystemException rollbackFailure) {
+                log.warn("Unable to mark the transaction rollback-only after a before-commit callable failed: {}",
+                        rollbackFailure.getMessage());
+                e.addSuppressed(rollbackFailure);
+            }
+            throw e;
         }
     }
 
@@ -266,7 +298,17 @@ public class JTATransactionServiceImpl implements TransactionService {
             if (transaction == null) {
                 throw new STransactionNotFoundException("No active transaction");
             }
-            getTransactionServiceContext().beforeCommitCallables.add(callable);
+            final TransactionServiceContext txContext = getTransactionServiceContext();
+            if (!txContext.isInScopeOfBonitaTransaction) {
+                // Only complete() runs the callables, and without begin() there will be none: keeping it would lose
+                // it silently
+                log.warn("A callable to execute before commit was registered in a transaction that was not begun by "
+                        + "Bonita's transaction service: it is dropped and will never be executed, so what it would "
+                        + "have written (archives, among others) is lost: {}", callable);
+                log.debug("Callable dropped, registered by:", new Exception("registration of a dropped callable"));
+                return;
+            }
+            txContext.beforeCommitCallables.add(callable);
         } catch (final IllegalStateException | SystemException e) {
             throw new STransactionNotFoundException(e.getMessage());
         }
@@ -337,10 +379,10 @@ public class JTATransactionServiceImpl implements TransactionService {
         boolean externallyManaged = false;
 
         /**
-         * We maintain a list of Callables that must be executed just before the real commit (and before the
-         * beforeCompletion method is called), so that we
-         * ensure
-         * that Hibernate has not already flushed its session.
+         * We maintain a list of Callables that must be executed when the Bonita scope completes: just before the real
+         * commit (and before the beforeCompletion method is called), so that we ensure that Hibernate has not already
+         * flushed its session. When the transaction is externally managed, they are executed at the end of the Bonita
+         * scope, before the commit made later by the transaction's owner.
          */
         List<Callable<Void>> beforeCommitCallables = new ArrayList<>();
 

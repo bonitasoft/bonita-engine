@@ -14,12 +14,21 @@
 package org.bonitasoft.engine.services.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.util.Arrays;
 import java.util.List;
 
+import javax.transaction.Status;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.bonitasoft.engine.commons.exceptions.SBonitaRuntimeException;
 import org.bonitasoft.engine.persistence.OrderByType;
 import org.bonitasoft.engine.persistence.QueryOptions;
 import org.bonitasoft.engine.persistence.SelectByIdDescriptor;
@@ -32,6 +41,7 @@ import org.bonitasoft.engine.queriablelogger.model.SQueriableLogSeverity;
 import org.bonitasoft.engine.services.PersistenceService;
 import org.bonitasoft.engine.services.QueriableLogSessionProvider;
 import org.bonitasoft.engine.services.QueriableLoggerStrategy;
+import org.bonitasoft.engine.transaction.STransactionNotFoundException;
 import org.bonitasoft.engine.transaction.TransactionService;
 import org.junit.Before;
 import org.junit.Test;
@@ -41,6 +51,7 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.slf4j.LoggerFactory;
 
 @RunWith(MockitoJUnitRunner.class)
 public class QueriableLoggerImplTest {
@@ -161,6 +172,90 @@ public class QueriableLoggerImplTest {
         verify(transactionService).registerBonitaSynchronization(synchroCaptor.capture());
         BatchLogSynchronization value = synchroCaptor.getValue();
         assertThat(value.getLogs()).extracting("actionType").containsExactly(FIRST_ACTION, SECOND_ACTION);
+    }
+
+    @Test
+    public void log_should_register_a_new_synchronization_when_the_one_of_the_thread_was_completed_by_another_thread()
+            throws Exception {
+        // given
+        doReturn(true).when(loggerStrategy).isLoggable(FIRST_ACTION, SQueriableLogSeverity.INTERNAL);
+        doReturn(true).when(loggerStrategy).isLoggable(SECOND_ACTION, SQueriableLogSeverity.INTERNAL);
+        logService.log("CallerClass", "callerMethod", log1);
+        verify(transactionService).registerBonitaSynchronization(synchroCaptor.capture());
+        BatchLogSynchronization timedOutSynchronization = synchroCaptor.getValue();
+        Thread reaper = new Thread(() -> timedOutSynchronization.afterCompletion(Status.STATUS_ROLLEDBACK));
+        reaper.start();
+        reaper.join();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        Logger logger = (Logger) LoggerFactory.getLogger(QueriableLoggerImpl.class);
+        logger.addAppender(appender);
+
+        try {
+            // when
+            logService.log("CallerClass", "callerMethod", log2);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        // then
+        verify(transactionService, times(2)).registerBonitaSynchronization(synchroCaptor.capture());
+        BatchLogSynchronization newSynchronization = synchroCaptor.getValue();
+        assertThat(newSynchronization).isNotSameAs(timedOutSynchronization);
+        assertThat(newSynchronization.getLogs()).extracting("actionType").containsExactly(SECOND_ACTION);
+        assertThat(timedOutSynchronization.getLogs()).isEmpty();
+        assertThat(appender.list).extracting(ILoggingEvent::getLevel, ILoggingEvent::getFormattedMessage)
+                .containsExactly(tuple(Level.WARN,
+                        "The queriable log synchronization of this thread was completed by another thread, "
+                                + "typically after a JTA transaction timeout: a new one is registered."));
+    }
+
+    @Test
+    public void log_should_register_a_new_synchronization_when_the_registration_of_the_previous_one_failed()
+            throws Exception {
+        // given
+        doReturn(true).when(loggerStrategy).isLoggable(SECOND_ACTION, SQueriableLogSeverity.INTERNAL);
+        doThrow(new STransactionNotFoundException("transaction rolled back by the reaper")).doNothing()
+                .when(transactionService).registerBonitaSynchronization(any());
+        assertThatThrownBy(() -> logService.log("CallerClass", "callerMethod", log1))
+                .isInstanceOf(SBonitaRuntimeException.class);
+
+        // when
+        logService.log("CallerClass", "callerMethod", log2);
+
+        // then
+        verify(transactionService, times(2)).registerBonitaSynchronization(synchroCaptor.capture());
+        assertThat(synchroCaptor.getValue().getLogs()).extracting("actionType").containsExactly(SECOND_ACTION);
+    }
+
+    @Test
+    public void log_should_not_warn_when_the_synchronization_replacing_a_completed_one_cannot_be_registered()
+            throws Exception {
+        // given
+        doReturn(true).when(loggerStrategy).isLoggable(FIRST_ACTION, SQueriableLogSeverity.INTERNAL);
+        logService.log("CallerClass", "callerMethod", log1);
+        verify(transactionService).registerBonitaSynchronization(synchroCaptor.capture());
+        BatchLogSynchronization timedOutSynchronization = synchroCaptor.getValue();
+        Thread reaper = new Thread(() -> timedOutSynchronization.afterCompletion(Status.STATUS_ROLLEDBACK));
+        reaper.start();
+        reaper.join();
+        doThrow(new STransactionNotFoundException("transaction rolled back by the reaper"))
+                .when(transactionService).registerBonitaSynchronization(any());
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        Logger logger = (Logger) LoggerFactory.getLogger(QueriableLoggerImpl.class);
+        logger.addAppender(appender);
+
+        try {
+            // when-then
+            assertThatThrownBy(() -> logService.log("CallerClass", "callerMethod", log2))
+                    .isInstanceOf(SBonitaRuntimeException.class);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        // then
+        assertThat(appender.list).isEmpty();
     }
 
     @Test
