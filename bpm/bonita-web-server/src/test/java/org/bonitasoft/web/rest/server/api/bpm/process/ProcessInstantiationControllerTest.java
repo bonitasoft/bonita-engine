@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -141,7 +142,7 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
 
     @Test
     public void should_return_429_with_retry_after_header_when_rate_limit_exceeded() throws Exception {
-        final long retryAfterTimestamp = System.currentTimeMillis() + 60000; // 1 minute from now
+        final long retryAfterTimestamp = Instant.parse("2026-01-02T03:04:05Z").toEpochMilli();
         final ProcessExecutionException exception = new ProcessExecutionException(
                 new RuntimeException("Rate limit exceeded"), retryAfterTimestamp);
 
@@ -154,7 +155,14 @@ public class ProcessInstantiationControllerTest extends AbstractControllerTest<P
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(aComplexInputAsJson()))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(content().string("Case creation limit reached."));
+                .andExpect(header().string("Retry-After", "Fri, 02 Jan 2026 03:04:05 GMT"))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("""
+                        {
+                            "code": 429,
+                            "description": "Unable to start the process with ID 2",
+                            "reasonPhrase": "Case creation limit reached."
+                        }"""));
 
         // The client is told to retry: it must be able to submit the same uploaded files
         verify(typeConverter, never()).deleteTemporaryFiles(any());
