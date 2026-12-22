@@ -24,6 +24,7 @@ import java.util.List;
 
 import org.bonitasoft.engine.archive.ArchiveInsertRecord;
 import org.bonitasoft.engine.persistence.ArchivedPersistentObject;
+import org.bonitasoft.engine.persistence.PersistentObject;
 import org.bonitasoft.engine.services.PersistenceService;
 import org.bonitasoft.engine.services.SPersistenceException;
 import org.junit.Test;
@@ -131,6 +132,56 @@ public class BatchArchiveCallableTest {
         callable.call();
 
         verify(persistenceService).insertInBatch(anyList());
+    }
+
+    @Test
+    public void toString_should_give_the_number_and_the_types_of_the_objects_to_archive() {
+        //given
+        final BatchArchiveCallable callable = new BatchArchiveCallable(null,
+                new ArchiveInsertRecord(new FirstArchivedObject()), new ArchiveInsertRecord(new SecondArchivedObject()),
+                new ArchiveInsertRecord(new FirstArchivedObject()));
+        //when
+        String description = callable.toString();
+        //then
+        org.assertj.core.api.Assertions.assertThat(description)
+                .isEqualTo("BatchArchiveCallable[3 archived object(s): FirstArchivedObject, SecondArchivedObject]");
+    }
+
+    private abstract static class AbstractArchivedObject implements ArchivedPersistentObject {
+
+        @Override
+        public long getArchiveDate() {
+            return 0;
+        }
+
+        @Override
+        public long getSourceObjectId() {
+            return 0;
+        }
+
+        @Override
+        public Class<? extends PersistentObject> getPersistentObjectInterface() {
+            return null;
+        }
+
+        @Override
+        public long getId() {
+            return 0;
+        }
+
+        @Override
+        public void setId(long id) {
+        }
+
+        @Override
+        public void setTenantId(long id) {
+        }
+    }
+
+    private static class FirstArchivedObject extends AbstractArchivedObject {
+    }
+
+    private static class SecondArchivedObject extends AbstractArchivedObject {
     }
 
 }
