@@ -18,10 +18,9 @@ import static org.bonitasoft.web.rest.server.api.AbstractRESTController.API_SPRI
 
 import java.io.FileNotFoundException;
 import java.io.Serializable;
-import java.util.Date;
+import java.time.Instant;
 import java.util.Map;
 
-import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -38,6 +37,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -71,8 +71,7 @@ public class ProcessInstantiationController extends AbstractRESTController {
             @PathVariable final long processDefinitionId,
             @RequestParam(name = "user", required = false) final Long userId,
             @RequestBody(required = false) final Map<String, Serializable> inputs,
-            final HttpSession httpSession,
-            final HttpServletResponse response)
+            final HttpSession httpSession)
             throws BonitaException, FileNotFoundException {
         final ProcessAPI processAPI = getProcessAPI(httpSession);
 
@@ -99,14 +98,25 @@ public class ProcessInstantiationController extends AbstractRESTController {
             String errorMessage = "Unable to start the process with ID " + processDefinitionId;
             LOGGER.error("{}. Caused by: {}", errorMessage, e.getMessage());
             if (e.getRetryAfter() != NO_RETRY_AFTER) {
-                // Return a 429 status code with Retry-After header to indicate the client
-                // that he should retry later in case of case creation limit reached
-                response.addHeader(HttpHeaders.RETRY_AFTER, new Date(e.getRetryAfter()).toString());
-                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body("Case creation limit reached.");
+                return caseCreationLimitReached(errorMessage, e.getRetryAfter());
             }
             // Avoid throwing original exception that may contain sensitive information unwanted in the HTTP response
             throw new ProcessExecutionException(errorMessage + " (consult the logs for more information).");
         }
+    }
+
+    /**
+     * Return a 429 status code with a Retry-After header, to tell the client to retry later.
+     */
+    private static ResponseEntity<String> caseCreationLimitReached(final String description, final long retryAfter) {
+        final ObjectNode body = JsonNodeFactory.instance.objectNode();
+        body.put("code", HttpStatus.TOO_MANY_REQUESTS.value());
+        body.put("description", description);
+        body.put("reasonPhrase", "Case creation limit reached.");
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .headers(headers -> headers.setInstant(HttpHeaders.RETRY_AFTER, Instant.ofEpochMilli(retryAfter)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body.toString());
     }
 
     // Visible for testing
