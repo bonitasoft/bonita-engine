@@ -52,6 +52,15 @@ public interface UserTransactionService {
      */
     void registerBonitaSynchronization(Synchronization txSync) throws STransactionNotFoundException;
 
+    /**
+     * Registers a callable to execute in the current transaction when its Bonita scope completes, before the commit.
+     * It is executed also when the transaction is managed outside of Bonita (it then commits later), unless the
+     * transaction can no longer commit.
+     * A callable registered outside of a Bonita scope (no begin()) is dropped with a warning: nothing would execute it.
+     *
+     * @exception STransactionNotFoundException
+     *            Thrown if there is no transaction on the thread.
+     */
     void registerBeforeCommitCallable(Callable<Void> callable) throws STransactionNotFoundException;
 
     boolean isTransactionActive();
