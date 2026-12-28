@@ -29,6 +29,7 @@ import org.apache.commons.fileupload.servlet.ServletFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.bonitasoft.console.common.server.filter.ExcludingPatternFilter;
 import org.bonitasoft.console.common.server.filter.MultiReadHttpServletRequest;
+import org.bonitasoft.console.common.server.filter.URLExcludePattern;
 import org.bonitasoft.console.common.server.login.servlet.PlatformLoginServlet;
 import org.bonitasoft.console.common.server.preferences.properties.PropertiesFactory;
 import org.bonitasoft.console.common.server.utils.SessionUtil;
@@ -58,9 +59,28 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
     protected static final String AUTHORIZATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)";
 
     /**
+     * The resources of the default exclude pattern, wherever they are in the URL. They are read-only.
+     */
+    private static final URLExcludePattern READ_ONLY_PUBLIC_RESOURCES = new URLExcludePattern(
+            "/(API|APIToolkit)/system/(i18ntranslation|feature)");
+
+    /**
      * Logger
      */
     protected static final Logger LOGGER = LoggerFactory.getLogger(RestAPIAuthorizationFilter.class.getName());
+
+    /**
+     * Writing on a read-only public resource is always checked, even if the exclude pattern matches.
+     */
+    @Override
+    public void doFilter(final ServletRequest request, final ServletResponse response, final FilterChain chain)
+            throws IOException, ServletException {
+        if (isWriteOnReadOnlyResource((HttpServletRequest) request)) {
+            proceedWithFiltering(request, response, chain);
+        } else {
+            super.doFilter(request, response, chain);
+        }
+    }
 
     @Override
     public void proceedWithFiltering(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -213,6 +233,15 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
     protected boolean enginePermissionsCheck(final APICallContext apiCallContext, final APISession apiSession)
             throws ServerAPIException, BonitaHomeNotSetException, UnknownAPITypeException, ExecutionException {
         return TenantAPIAccessor.getPermissionAPI(apiSession).isAuthorized(apiCallContext);
+    }
+
+    private static boolean isWriteOnReadOnlyResource(final HttpServletRequest request) {
+        return !isReadMethod(request.getMethod())
+                && READ_ONLY_PUBLIC_RESOURCES.matchExcludePatterns(request.getRequestURL().toString());
+    }
+
+    private static boolean isReadMethod(final String method) {
+        return "GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method);
     }
 
     @Override
