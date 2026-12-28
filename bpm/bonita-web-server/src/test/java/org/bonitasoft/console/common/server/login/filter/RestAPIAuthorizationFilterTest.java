@@ -288,6 +288,88 @@ public class RestAPIAuthorizationFilterTest {
     }
 
     @Test
+    public void doFilter_should_refuse_to_write_on_a_public_resource_without_a_session() throws Exception {
+        doReturn(null).when(httpSession).getAttribute(SessionUtil.API_SESSION_PARAM_KEY);
+        final String[] methods = { "POST", "PUT", "PATCH", "DELETE" };
+        final String[] paths = { "/API/system/i18ntranslation", "/API/system/feature",
+                "/APIToolkit/system/i18ntranslation", "/APIToolkit/system/feature",
+                "/API/system/feature/", "/API/system/feature/anything", "/API/system/%66eature",
+                "/API/system;x=1/feature", "/API/system%3bx/feature", "/API/system/feature%0Ax",
+                "/API/system/feature/../../x/..%3b/system/feature" };
+
+        for (String method : methods) {
+            for (String path : paths) {
+                assertThat(isServed(restAPIAuthorizationFilter, method, path)).as("%s %s", method, path).isFalse();
+            }
+        }
+
+        verify(response, times(methods.length * paths.length)).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        verify(request, never()).getInputStream();
+    }
+
+    @Test
+    public void doFilter_should_serve_the_reading_of_a_public_resource_without_a_session() throws Exception {
+        for (String method : new String[] { "GET", "HEAD", "OPTIONS" }) {
+            for (String path : new String[] { "/API/system/i18ntranslation", "/API/system/feature",
+                    "/APIToolkit/system/i18ntranslation", "/APIToolkit/system/feature" }) {
+                assertThat(isServed(restAPIAuthorizationFilter, method, path)).as("%s %s", method, path).isTrue();
+            }
+        }
+
+        verify(request, never()).getSession();
+    }
+
+    @Test
+    public void doFilter_should_check_the_permissions_of_a_logged_in_user_to_write_on_a_public_resource()
+            throws Exception {
+        final RestAPIAuthorizationFilter restAPIAuthorizationFilterSpy = spy(restAPIAuthorizationFilter);
+        doReturn(false).when(restAPIAuthorizationFilterSpy).checkPermissions(any(HttpServletRequest.class));
+
+        assertThat(isServed(restAPIAuthorizationFilterSpy, "POST", "/API/system/feature")).isFalse();
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+    }
+
+    @Test
+    public void doFilter_should_refuse_to_write_on_a_public_resource_when_the_webapp_is_renamed() throws Exception {
+        doReturn(null).when(httpSession).getAttribute(SessionUtil.API_SESSION_PARAM_KEY);
+        when(servletContext.getContextPath()).thenReturn("/myportal");
+        restAPIAuthorizationFilter.init(filterConfig);
+
+        assertThat(isServed(restAPIAuthorizationFilter, "GET", "/myportal", "/API/system/feature")).isTrue();
+        assertThat(isServed(restAPIAuthorizationFilter, "POST", "/myportal", "/API/system/feature")).isFalse();
+    }
+
+    @Test
+    public void doFilter_should_keep_serving_the_other_resources_of_a_custom_exclude_pattern() throws Exception {
+        doReturn(null).when(httpSession).getAttribute(SessionUtil.API_SESSION_PARAM_KEY);
+        doReturn("^/(bonita/)?API/(system/(i18ntranslation|feature)|extension/public)").when(filterConfig)
+                .getInitParameter("excludePattern");
+        restAPIAuthorizationFilter.init(filterConfig);
+
+        assertThat(isServed(restAPIAuthorizationFilter, "POST", "/API/extension/public")).isTrue();
+        assertThat(isServed(restAPIAuthorizationFilter, "GET", "/API/system/feature")).isTrue();
+        assertThat(isServed(restAPIAuthorizationFilter, "POST", "/API/system/feature")).isFalse();
+        assertThat(isServed(restAPIAuthorizationFilter, "POST", "/API/system/feature/anything")).isFalse();
+    }
+
+    private boolean isServed(final RestAPIAuthorizationFilter filter, final String method, final String path)
+            throws Exception {
+        return isServed(filter, method, "/bonita", path);
+    }
+
+    private boolean isServed(final RestAPIAuthorizationFilter filter, final String method, final String contextPath,
+            final String path) throws Exception {
+        doReturn(method).when(request).getMethod();
+        doReturn(new StringBuffer("http://host" + contextPath + path)).when(request).getRequestURL();
+        final FilterChain filterChain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, filterChain);
+
+        return !mockingDetails(filterChain).getInvocations().isEmpty();
+    }
+
+    @Test
     public void testMatchExcludePatterns() {
         matchExcludePattern("http://host/bonita/portal/resource/page/API/system/i18ntranslation", true);
         matchExcludePattern("http://host/bonita/apps/app/API/system/i18ntranslation", true);
