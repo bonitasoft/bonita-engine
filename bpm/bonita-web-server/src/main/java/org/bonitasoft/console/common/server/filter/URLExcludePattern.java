@@ -46,6 +46,13 @@ public class URLExcludePattern {
                 StringUtils.defaultString(configExcludePattern, processedDefaultExcludePattern));
     }
 
+    /**
+     * A pattern that depends neither on the configuration of a filter nor on the name of the web application
+     */
+    public URLExcludePattern(final String pattern) {
+        excludePattern = compilePattern(pattern);
+    }
+
     protected Pattern compilePattern(final String stringPattern) {
         if (StringUtils.isNotBlank(stringPattern)) {
             try {
