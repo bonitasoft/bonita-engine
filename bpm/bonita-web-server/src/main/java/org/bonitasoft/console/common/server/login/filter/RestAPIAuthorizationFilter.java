@@ -73,12 +73,13 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
      * Writing on a read-only public resource is always checked, even if the exclude pattern matches.
      */
     @Override
-    public void doFilter(final ServletRequest request, final ServletResponse response, final FilterChain chain)
+    public void excludePatternFiltering(final ServletRequest request, final ServletResponse response,
+            final FilterChain chain)
             throws IOException, ServletException {
         if (isWriteOnReadOnlyResource((HttpServletRequest) request)) {
             proceedWithFiltering(request, response, chain);
         } else {
-            super.doFilter(request, response, chain);
+            super.excludePatternFiltering(request, response, chain);
         }
     }
 
