@@ -571,7 +571,7 @@ public class RestAPIAuthorizationFilterTest {
     @Test
     public void doFilter_should_check_a_forward_when_the_first_dispatch_was_excluded() throws Exception {
         //given
-        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("POST");
+        final RestAPIAuthorizationFilter filterSpy = spyWithRequestAttributes("GET");
         doReturn(false).when(filterSpy).checkPermissions(any(HttpServletRequest.class), eq("identity"),
                 eq("role"), any());
 
