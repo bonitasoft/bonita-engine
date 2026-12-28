@@ -15,6 +15,7 @@ package org.bonitasoft.web.rest.server.api.bpm.process;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.io.ByteArrayInputStream;
@@ -113,6 +114,10 @@ public class ProcessInstantiationControllerIT extends AbstractConsoleTest {
         assertThat(violation.getStatus()).isEqualTo(400);
         assertThat(corrected.getStatus()).as(corrected.getContentAsString()).isEqualTo(200);
         assertThatThrownBy(() -> temporaryContentAPI.retrieveTempFile(fileKey)).isInstanceOf(BonitaException.class);
+
+        // The process runs asynchronously: let it finish, otherwise it can complete while the engine rule deletes the
+        // instances left by the test, which then fails on an instance that no longer exists
+        await("process instance to finish").until(() -> process.listAllOpenCases().isEmpty());
     }
 
     private TestProcess deployProcess(final String name,
