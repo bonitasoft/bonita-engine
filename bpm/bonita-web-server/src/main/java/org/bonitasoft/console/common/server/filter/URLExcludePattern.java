@@ -37,7 +37,8 @@ public class URLExcludePattern {
         String processedDefaultExcludePattern;
         if (contextPath.length() > 0 && !contextPath.equals("/bonita")) {
             String webappName = contextPath.substring(1);
-            processedDefaultExcludePattern = defaultExcludePattern.replace("bonita", webappName);
+            // the name is plain text, not a part of the regular expression
+            processedDefaultExcludePattern = defaultExcludePattern.replace("bonita", Pattern.quote(webappName));
         } else {
             processedDefaultExcludePattern = defaultExcludePattern;
         }
@@ -85,6 +86,14 @@ public class URLExcludePattern {
                 rawPath = url;
             }
             String decodedPath = java.net.URLDecoder.decode(rawPath, "UTF-8");
+            if (hasLineBreakOrControlCharacter(decodedPath)) {
+                // No resource has a control character or a line break in its path, and a pattern ending with $
+                // would also match before a final line break: such a path is never excluded, whatever the pattern.
+                LOGGER.debug(
+                        "Exclude pattern not applied, the path of this url has a line break or a control character: {}",
+                        url);
+                return false;
+            }
             String sanitizedPath = PathSanitizer.stripPathParameters(decodedPath);
             // Re-encode the sanitized path before creating the URI for normalization,
             // because URL-decoding may have introduced literal spaces (from %20) that
@@ -106,5 +115,15 @@ public class URLExcludePattern {
 
     public Pattern getExcludePattern() {
         return excludePattern;
+    }
+
+    /**
+     * @return true if the path has a control character or a line or paragraph separator: every character that a
+     *         regular expression may read as a line terminator is one of them
+     */
+    private static boolean hasLineBreakOrControlCharacter(final String path) {
+        return path.chars().anyMatch(c -> Character.isISOControl(c)
+                || Character.getType(c) == Character.LINE_SEPARATOR
+                || Character.getType(c) == Character.PARAGRAPH_SEPARATOR);
     }
 }

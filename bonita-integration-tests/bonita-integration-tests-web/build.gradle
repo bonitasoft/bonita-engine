@@ -13,14 +13,17 @@ dependencies {
     testImplementation libs.hamcrest
     testImplementation libs.mockitoCore
     testImplementation libs.assertj
-    testImplementation libs.restlet
     testImplementation libs.awaitility
     testImplementation libs.tomcatEmbedCore
+    testImplementation libs.junit5params
+    testImplementation libs.springWebMvc
+    testImplementation libs.springWeb
 }
 
-integrationTest.configure {
-    // read by DocumentDownloadRewriteIT
-    inputs.file(project(':bpm:bonita-web-server').file('src/main/webapp/WEB-INF/urlrewrite.xml'))
+tasks.named('integrationTest') {
+    // The *DispatchIT tests read the URL rewrite rules at runtime: without declaring them, a change of the rules
+    // alone leaves the task UP-TO-DATE and the checks silently do not run.
+    inputs.files('../../bpm/bonita-web-server/src/main/webapp/WEB-INF/urlrewrite.xml')
             .withPropertyName('urlRewriteRules')
             .withPathSensitivity(PathSensitivity.RELATIVE)
 }

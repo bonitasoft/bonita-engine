@@ -109,6 +109,28 @@ public class CacheFilterTest {
     }
 
     @Test
+    public void matchExcludePatterns_should_match_the_resources_only_from_the_start_of_the_path() throws Exception {
+        //given
+        cacheFilter.init(filterConfig);
+
+        //when-then
+        assertThat(cacheFilter.matchExcludePatterns("http://localhost:8080/bonita/portal/resource/page/content/"))
+                .isTrue();
+        assertThat(cacheFilter.matchExcludePatterns("http://localhost:8080/bonita/portal/custom-page/page/"))
+                .isTrue();
+        assertThat(cacheFilter.matchExcludePatterns("http://localhost:8080/bonita/portal/custom-page/API/system/i18n"))
+                .isTrue();
+        assertThat(cacheFilter
+                .matchExcludePatterns("http://localhost:8080/bonita/portal.js/portal/resource/page/content/"))
+                .isFalse();
+        assertThat(cacheFilter.matchExcludePatterns("http://localhost:8080/bonita/css/portal/custom-page/page/"))
+                .isFalse();
+        assertThat(cacheFilter
+                .matchExcludePatterns("http://localhost:8080/bonita/API/avatars/portal/custom-page/API/identity/user"))
+                .isFalse();
+    }
+
+    @Test
     public void testCompileNullPattern() throws Exception {
 
         cacheFilter.init(filterConfig);

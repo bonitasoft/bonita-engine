@@ -195,6 +195,43 @@ class SanitizerFilterExpressionEndpointExclusionTest {
         assertThat(forwardedContent()).isNotEqualTo(GROOVY_CONTENT).doesNotContain("<Object>");
     }
 
+    /**
+     * The path ends with the id of the expression: a line terminator after it makes another path.
+     */
+    @Test
+    void doFilter_should_still_sanitize_when_the_expression_url_ends_with_a_line_terminator() throws Exception {
+        deployedAt("/bonita");
+        requesting("http://localhost:8080/bonita/API/bpm/process/123/expression/456%0A");
+
+        sanitizerFilter.doFilter(httpRequest, httpResponse, chain);
+
+        assertThat(forwardedContent()).isNotEqualTo(GROOVY_CONTENT).doesNotContain("<Object>");
+    }
+
+    /**
+     * The name of the web application is read as plain text, whatever its characters.
+     */
+    @Test
+    void doFilter_should_leave_groovy_script_content_untouched_when_the_webapp_name_has_regex_characters()
+            throws Exception {
+        deployedAt("/my.portal(v2)");
+        requesting("http://localhost:8080/my.portal(v2)/API/bpm/process/123/expression/456");
+
+        sanitizerFilter.doFilter(httpRequest, httpResponse, chain);
+
+        assertThat(forwardedContent()).isEqualTo(GROOVY_CONTENT);
+    }
+
+    @Test
+    void doFilter_should_still_sanitize_when_the_url_only_looks_like_the_webapp_name() throws Exception {
+        deployedAt("/my.portal");
+        requesting("http://localhost:8080/myXportal/API/bpm/process/123/expression/456");
+
+        sanitizerFilter.doFilter(httpRequest, httpResponse, chain);
+
+        assertThat(forwardedContent()).isNotEqualTo(GROOVY_CONTENT).doesNotContain("<Object>");
+    }
+
     private void deployedAt(String contextPath) throws ServletException {
         when(servletContext.getContextPath()).thenReturn(contextPath);
         sanitizerFilter.init(filterConfig);

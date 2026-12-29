@@ -39,8 +39,10 @@ import org.bonitasoft.engine.exception.*;
 import org.bonitasoft.engine.session.APISession;
 import org.bonitasoft.engine.session.InvalidSessionException;
 import org.bonitasoft.engine.session.PlatformSession;
-import org.bonitasoft.web.rest.server.framework.utils.RestRequestParser;
+import org.bonitasoft.web.rest.server.framework.utils.ParsedRestRequestURI;
+import org.bonitasoft.web.rest.server.framework.utils.RestRequestURIParser;
 import org.bonitasoft.web.toolkit.client.common.exception.api.APIException;
+import org.bonitasoft.web.toolkit.client.common.exception.api.APIMalformedUrlException;
 import org.bonitasoft.web.toolkit.client.common.i18n.model.I18nLocaleDefinition;
 import org.bonitasoft.web.toolkit.client.common.session.SessionDefinition;
 import org.bonitasoft.web.toolkit.client.data.APIID;
@@ -56,7 +58,14 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
 
     public static final String PLATFORM_API_URI_REGEXP = "^/(API|APIToolkit)/platform/.*";
 
-    protected static final String AUTHORIZATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)";
+    protected static final String AUTHORIZATION_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?((apps/.+/)|(portal/resource/.+/))?(API|APIToolkit)/system/(i18ntranslation|feature)/?$";
+
+    /**
+     * Request attribute holding the last resource this filter authorized for the request,
+     * as described by {@link #getRequestedResource(HttpServletRequest)}
+     */
+    protected static final String AUTHORIZED_RESOURCE_ATTRIBUTE = RestAPIAuthorizationFilter.class.getName()
+            + ".AUTHORIZED_RESOURCE";
 
     /**
      * The resources of the default exclude pattern, wherever they are in the URL. They are read-only.
@@ -87,10 +96,12 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
     public void proceedWithFiltering(ServletRequest request, ServletResponse response, FilterChain chain)
             throws ServletException {
         HttpServletRequest httpServletRequest = (HttpServletRequest) request;
+        final Object previouslyAuthorizedResource = request.getAttribute(AUTHORIZED_RESOURCE_ATTRIBUTE);
         try {
             // body of multi-parts requests is not needed when checking permissions
             if (!ServletFileUpload.isMultipartContent(httpServletRequest)) {
                 //we need to use a MultiReadHttpServletRequest wrapper in order to be able to get the input stream twice (in the filter and in the API servlet)
+                //a forward checked again is wrapped again: a filter that ran since the first pass may have wrapped the request with a body that can only be read once
                 httpServletRequest = new MultiReadHttpServletRequest(httpServletRequest);
             }
             String pathInfo = Optional.ofNullable(httpServletRequest.getPathInfo()).orElse("");
@@ -103,7 +114,12 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
                 isAuthorized = tenantAPIsCheck(httpServletRequest, httpServletResponse);
             }
             if (isAuthorized) {
+                rememberAuthorizedResource(httpServletRequest);
                 chain.doFilter(httpServletRequest, response);
+            } else if (previouslyAuthorizedResource != null) {
+                LOGGER.warn("Access to {} refused after an internal forward of a request authorized for {}",
+                        stripLineBreaks(getRequestedResource(httpServletRequest)),
+                        stripLineBreaks(previouslyAuthorizedResource.toString()));
             }
         } catch (final InvalidSessionException e) {
             if (LOGGER.isDebugEnabled()) {
@@ -129,6 +145,72 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
         }
     }
 
+    /**
+     * A later dispatch of the request, such as the FORWARD done by the URL rewrite filter or by the
+     * application and page servlets, reaches the servlet that really serves the call: its target is
+     * checked again unless it is the resource already authorized for this request.
+     * <p>
+     * A forward to the resource already authorized is accepted because the URL rewrite rules and the
+     * routers keep the method, the query string and the body of the request: a forward changing them
+     * must change the resource too, or be checked otherwise.
+     * <p>
+     * The target of an INCLUDE dispatch is never checked: during an include, the servlet path and path
+     * info of the request are those of the including request, so a check, when it happens (no resource
+     * authorized yet), is about the including resource.
+     */
+    @Override
+    protected boolean mustFilterAgain(final HttpServletRequest request) {
+        final Object authorizedResource = request.getAttribute(AUTHORIZED_RESOURCE_ATTRIBUTE);
+        if (authorizedResource == null) {
+            // nothing authorized yet for this request, e.g. its first dispatch matched the exclude pattern
+            return true;
+        }
+        final String requestedResource = getRequestedResource(request);
+        if (authorizedResource.equals(requestedResource)) {
+            return false;
+        }
+        if (LOGGER.isDebugEnabled()) {
+            LOGGER.debug("Internal forward to {} of a request authorized for {}: checking the permissions again",
+                    stripLineBreaks(requestedResource), stripLineBreaks(authorizedResource.toString()));
+        }
+        return true;
+    }
+
+    private void rememberAuthorizedResource(final HttpServletRequest request) {
+        final String authorizedResource = getRequestedResource(request);
+        if (authorizedResource != null) {
+            request.setAttribute(AUTHORIZED_RESOURCE_ATTRIBUTE, authorizedResource);
+        } else {
+            request.removeAttribute(AUTHORIZED_RESOURCE_ATTRIBUTE);
+        }
+    }
+
+    /**
+     * @return the method, API name, resource name and resource id targeted by the current dispatch
+     *         of the request, or null if its URL cannot be parsed
+     */
+    protected String getRequestedResource(final HttpServletRequest request) {
+        // The platform or tenant type of the API is not part of the resource: legitimate calls to
+        // /portal/custom-page/API/platform/... are checked as tenant APIs, then forwarded to
+        // /APIToolkit/platform/..., checked as platform APIs, which would require a platform session.
+        try {
+            final ParsedRestRequestURI parsedURI = new RestRequestURIParser(request).parse();
+            final APIID resourceQualifiers = parsedURI.getResourceQualifiers();
+            return request.getMethod() + " " + parsedURI.getApiName() + "/" + parsedURI.getResourceName()
+                    + (resourceQualifiers != null ? "/" + resourceQualifiers : "");
+        } catch (final RuntimeException e) {
+            // a dispatch whose target is unknown gets a full permission check
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Unable to parse the REST API request URL: {}", stripLineBreaks(e.getMessage()));
+            }
+            return null;
+        }
+    }
+
+    private static String stripLineBreaks(final String value) {
+        return value == null ? null : value.replaceAll("[\\r\\n]", "_");
+    }
+
     protected boolean tenantAPIsCheck(final HttpServletRequest httpRequest, final HttpServletResponse httpResponse)
             throws ServletException, IOException {
         final APISession apiSession = (APISession) httpRequest.getSession()
@@ -145,6 +227,11 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
             } else {
                 return true;
             }
+        } catch (APIMalformedUrlException e) {
+            LOGGER.info("Malformed API URL: {}", e.getMessage());
+            httpResponse.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            httpResponse.flushBuffer();
+            return false;
         } catch (InvalidSessionException e) {
             if (LOGGER.isDebugEnabled()) {
                 LOGGER.debug("Invalid Bonita engine session.", e);
@@ -168,9 +255,9 @@ public class RestAPIAuthorizationFilter extends ExcludingPatternFilter {
     }
 
     protected boolean checkPermissions(final HttpServletRequest request) throws ServletException {
-        final RestRequestParser restRequestParser = new RestRequestParser(request).invoke();
-        return checkPermissions(request, restRequestParser.getApiName(), restRequestParser.getResourceName(),
-                restRequestParser.getResourceQualifiers());
+        final ParsedRestRequestURI parsedURI = new RestRequestURIParser(request).parse();
+        return checkPermissions(request, parsedURI.getApiName(), parsedURI.getResourceName(),
+                parsedURI.getResourceQualifiers());
     }
 
     protected boolean checkPermissions(final HttpServletRequest request, final String apiName,
