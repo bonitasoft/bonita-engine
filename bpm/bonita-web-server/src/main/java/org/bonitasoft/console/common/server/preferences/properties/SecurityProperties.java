@@ -16,12 +16,17 @@ package org.bonitasoft.console.common.server.preferences.properties;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Utility class for security properties access
  *
  * @author Anthony Birembaut
  */
 public class SecurityProperties {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SecurityProperties.class);
 
     /**
      * Default name of the form definition file
@@ -77,6 +82,28 @@ public class SecurityProperties {
      * property for the REST API Authorization checks activation
      */
     public static final String API_AUTHORIZATIONS_CHECK = "security.rest.api.authorizations.check.enabled";
+
+    /**
+     * property for the maximum size of the body of a request, in MB.
+     * The multipart requests (uploads) are not concerned.
+     */
+    public static final String REQUEST_BODY_MAX_SIZE = "security.request.body.max.size";
+
+    /**
+     * default maximum size of the body of a request, when the property is not set in security-config.properties
+     */
+    public static final int DEFAULT_REQUEST_BODY_MAX_SIZE_IN_MB = 10;
+
+    /**
+     * property for the maximum size of the body of a form (application/x-www-form-urlencoded), in MB.
+     * It is lower than the size of the other bodies: some forms, as the login one, are read without a session.
+     */
+    public static final String REQUEST_FORM_MAX_SIZE = "security.request.form.max.size";
+
+    /**
+     * default maximum size of the body of a form, when the property is not set in security-config.properties
+     */
+    public static final int DEFAULT_REQUEST_FORM_MAX_SIZE_IN_MB = 5;
 
     private static final Map<String, Optional<String>> securityProperties = new ConcurrentHashMap<>();
 
@@ -139,6 +166,44 @@ public class SecurityProperties {
 
     public String getContentSecurityPolicyHeader() {
         return getPlatformProperty(CONTENT_SECURITY_POLICY_HEADER);
+    }
+
+    /**
+     * @return the maximum size of the body of a request, in bytes. The default size is returned when the property is
+     *         absent, or is not a positive integer.
+     */
+    public long getRequestBodyMaxSize() {
+        return getSizeInBytes(REQUEST_BODY_MAX_SIZE, DEFAULT_REQUEST_BODY_MAX_SIZE_IN_MB);
+    }
+
+    /**
+     * @return the maximum size of the body of a form, in bytes. The default size is returned when the property is
+     *         absent, or is not a positive integer.
+     */
+    public long getRequestFormMaxSize() {
+        return getSizeInBytes(REQUEST_FORM_MAX_SIZE, DEFAULT_REQUEST_FORM_MAX_SIZE_IN_MB);
+    }
+
+    private long getSizeInBytes(String propertyName, int defaultSizeInMb) {
+        final String res = getPlatformProperty(propertyName);
+        if (res == null) {
+            return toBytes(defaultSizeInMb);
+        }
+        try {
+            final int sizeInMb = Integer.parseInt(res.trim());
+            if (sizeInMb > 0) {
+                return toBytes(sizeInMb);
+            }
+        } catch (NumberFormatException e) {
+            // same handling as a negative size
+        }
+        LOGGER.warn("The value '{}' of the property {} is not a positive number of MB: using the default value {}", res,
+                propertyName, defaultSizeInMb);
+        return toBytes(defaultSizeInMb);
+    }
+
+    private static long toBytes(int sizeInMb) {
+        return sizeInMb * 1024L * 1024L;
     }
 
     protected ConfigurationFilesManager getConfigurationFilesManager() {
