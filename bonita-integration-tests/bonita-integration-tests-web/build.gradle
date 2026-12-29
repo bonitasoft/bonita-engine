@@ -28,6 +28,13 @@ tasks.named('integrationTest') {
             .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+integrationTest.configure {
+    // read by DocumentDownloadRewriteIT
+    inputs.file(project(':bpm:bonita-web-server').file('src/main/webapp/WEB-INF/urlrewrite.xml'))
+            .withPropertyName('urlRewriteRules')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 java {
     withSourcesJar()
 }

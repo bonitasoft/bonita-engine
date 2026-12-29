@@ -282,8 +282,8 @@
         <to>/portal/fileUpload</to>
     </rule>
     <rule>
-        <from>^/portal/custom-page/(.*)/documentDownload?(.*)$</from>
-        <to qsappend="true">/portal/documentDownload?$2</to>
+        <from>^/portal/custom-page/(.*)/documentDownload$</from>
+        <to>/portal/documentDownload</to>
     </rule>
     <rule>
         <from>^/portal/resource/app/([^\/]+)/([^\/]+)/content/pageResource?(.*)$</from>
@@ -294,8 +294,8 @@
         <to>/portal/fileUpload</to>
     </rule>
     <rule>
-        <from>^/portal/resource/app/([^\/]+)/([^\/]+)/content/documentDownload?(.*)$</from>
-        <to qsappend="true">/portal/documentDownload?$3</to>
+        <from>^/portal/resource/app/([^\/]+)/([^\/]+)/content/documentDownload$</from>
+        <to>/portal/documentDownload</to>
     </rule>
 
     <!-- support home URL from versions prior to 7.13 -->
