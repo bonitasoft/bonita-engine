@@ -42,6 +42,7 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.restlet.Response;
+import org.restlet.data.Status;
 import org.restlet.representation.Representation;
 import org.restlet.resource.ServerResource;
 
@@ -143,6 +144,34 @@ public class TimerEventTriggerResourceTest extends RestletTest {
 
         //then
         assertJsonEquals(getJson("timerEventTriggerInstance.json"), response.getEntityAsText());
+    }
+
+    @Test
+    public void searchTimerEventTriggers_should_answer_a_get_when_a_header_gives_another_method() throws Exception {
+        //given
+        final SearchResult<TimerEventTriggerInstance> searchResult = createSearchResult();
+        doReturn(searchResult).when(processAPI).searchTimerEventTriggerInstances(anyLong(), any(SearchOptions.class));
+
+        //when
+        final Response response = request(BonitaRestletApplication.BPM_TIMER_EVENT_TRIGGER_URL + "?caseId=2&p=0&c=10")
+                .setHeader("X-HTTP-Method-Override", "PUT")
+                .get();
+
+        //then
+        assertThat(response.getStatus()).isEqualTo(Status.SUCCESS_OK);
+        verify(processAPI).searchTimerEventTriggerInstances(eq(2L), any(SearchOptions.class));
+    }
+
+    @Test
+    public void updateTimerEventTrigger_should_not_answer_a_post_when_a_query_parameter_gives_another_method()
+            throws Exception {
+        //when
+        final Response response = request(BonitaRestletApplication.BPM_TIMER_EVENT_TRIGGER_URL + "/2?method=PUT")
+                .post("{\"executionDate\": 123}");
+
+        //then
+        assertThat(response.getStatus()).isEqualTo(Status.CLIENT_ERROR_METHOD_NOT_ALLOWED);
+        verify(processAPI, never()).updateExecutionDateOfTimerEventTriggerInstance(anyLong(), any(Date.class));
     }
 
     private SearchResult<TimerEventTriggerInstance> createSearchResult() {
