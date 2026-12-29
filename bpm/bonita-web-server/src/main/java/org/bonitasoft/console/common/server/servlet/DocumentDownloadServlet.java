@@ -111,6 +111,10 @@ public class DocumentDownloadServlet extends HttpServlet {
 
     /**
      * {@inheritDoc}
+     * <p>
+     * The access to the files named in the request is checked by the permission rule
+     * {@code org.bonitasoft.permissions.DownloadDocumentPermissionRule}: it must be updated with any change in the
+     * parameters read here.
      */
     @Override
     protected void doGet(final HttpServletRequest request, final HttpServletResponse response)
