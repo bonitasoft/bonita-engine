@@ -88,6 +88,11 @@ public class SanitizerFilter extends ExcludingPatternFilter {
     protected static final String SANITIZER_FILTER_EXCLUDED_PAGES_PATTERN = "^/(bonita/)?API/bpm/process/[0-9]+/expression/[0-9]+/?$";
 
     /**
+     * The number of times a value is unescaped before it is sanitized. One pass removes one level of escaping.
+     */
+    protected static final int MAX_UNESCAPING_PASSES = 10;
+
+    /**
      * Json object mapper
      */
     private final ObjectMapper mapper = new ObjectMapper();
@@ -308,19 +313,29 @@ public class SanitizerFilter extends ExcludingPatternFilter {
          * It's not just about applying the sanitizer...
          * We want the value to contain unescaped characters, but no script.
          * To avoid values with multiple escaping, we unescape until the value does not
-         * change.
+         * change, up to MAX_UNESCAPING_PASSES levels of escaping.
          * Then we apply the sanitizer.
          * And finally, we unescape once again to get values that the frontend can
-         * easily handle.
+         * easily handle, unless the value is escaped more times than this limit.
          */
-        var previous = value;
-        var unescaped = HtmlUtils.htmlUnescape(previous);
-        while (!unescaped.equals(previous)) {
-            previous = unescaped;
+        var unescaped = value;
+        var fullyUnescaped = false;
+        // one pass more than the limit: it removes nothing on a value escaped up to the limit, it only proves that
+        // nothing is left to unescape
+        for (int pass = 0; pass <= MAX_UNESCAPING_PASSES && !fullyUnescaped; pass++) {
+            var previous = unescaped;
             unescaped = HtmlUtils.htmlUnescape(previous);
+            fullyUnescaped = unescaped.equals(previous);
         }
         var sanitized = sanitizer.sanitize(unescaped, changeListener, null);
-        sanitized = HtmlUtils.htmlUnescape(sanitized);
+        if (fullyUnescaped) {
+            sanitized = HtmlUtils.htmlUnescape(sanitized);
+        } else {
+            // The last unescaping is only applied to a value that holds no escaped character any more: this one
+            // is kept as the sanitizer returned it.
+            log.warn("Incoming content is escaped more than {} times, it is kept escaped after sanitization",
+                    MAX_UNESCAPING_PASSES);
+        }
         // check whether value has effectively changed before doing anything
         if (!sanitized.equals(value)) {
             log.warn("Incoming HTML content has been altered. More details at debug level");
