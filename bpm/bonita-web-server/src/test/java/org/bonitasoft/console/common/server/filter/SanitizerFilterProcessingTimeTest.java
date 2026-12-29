@@ -28,9 +28,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 
 /**
- * Guards the processing time of the sanitizer on the input described by GHSA-3473-5gxv-83qc (CVE-1090): unclosed
- * {@code <svg>} or {@code <math>} tags followed by {@code <li>} tags, with a policy that allows {@code li} but not
- * the foreign element, which is the policy of {@link SanitizerFilter}.
+ * Guards the processing time of the sanitizer on unclosed {@code <svg>} or {@code <math>} tags followed by
+ * {@code <li>} tags, with a policy that allows {@code li} but not the foreign element, which is the policy of
+ * {@link SanitizerFilter}.
  * <p>
  * The time is compared with the time of an ordinary input of the same size, on the same machine and in the same
  * run, so the assertion does not depend on how fast the machine is.
@@ -42,7 +42,7 @@ class SanitizerFilterProcessingTimeTest {
     private static final int TAG_COUNT = 60_000;
 
     /**
-     * Measured ratio: about 1.5 with a fixed library, more than 50 with a vulnerable one.
+     * Accepted ratio between the two processing times. Measured ratio: about 1.5.
      */
     private static final int MAX_SLOWDOWN_FACTOR = 10;
 
@@ -59,29 +59,29 @@ class SanitizerFilterProcessingTimeTest {
     }
 
     @Test
-    void sanitize_should_not_take_quadratic_time_on_unclosed_svg_tags_followed_by_list_items() {
+    void sanitize_should_take_a_similar_time_for_unclosed_svg_tags_followed_by_list_items() {
         //given
-        var maliciousInput = "<svg>".repeat(TAG_COUNT) + "<li>".repeat(TAG_COUNT);
+        var unclosedInput = "<svg>".repeat(TAG_COUNT) + "<li>".repeat(TAG_COUNT);
 
         //when
-        var maliciousTime = fastestSanitizationInNanos(maliciousInput);
-        var ordinaryTime = fastestSanitizationInNanos(ordinaryInputOfLength(maliciousInput.length()));
+        var unclosedTime = fastestSanitizationInNanos(unclosedInput);
+        var ordinaryTime = fastestSanitizationInNanos(ordinaryInputOfLength(unclosedInput.length()));
 
         //then
-        assertThat(maliciousTime).isLessThan(ordinaryTime * MAX_SLOWDOWN_FACTOR);
+        assertThat(unclosedTime).isLessThan(ordinaryTime * MAX_SLOWDOWN_FACTOR);
     }
 
     @Test
-    void sanitize_should_not_take_quadratic_time_on_unclosed_math_tags_followed_by_list_items() {
+    void sanitize_should_take_a_similar_time_for_unclosed_math_tags_followed_by_list_items() {
         //given
-        var maliciousInput = "<math>".repeat(TAG_COUNT) + "<li>".repeat(TAG_COUNT);
+        var unclosedInput = "<math>".repeat(TAG_COUNT) + "<li>".repeat(TAG_COUNT);
 
         //when
-        var maliciousTime = fastestSanitizationInNanos(maliciousInput);
-        var ordinaryTime = fastestSanitizationInNanos(ordinaryInputOfLength(maliciousInput.length()));
+        var unclosedTime = fastestSanitizationInNanos(unclosedInput);
+        var ordinaryTime = fastestSanitizationInNanos(ordinaryInputOfLength(unclosedInput.length()));
 
         //then
-        assertThat(maliciousTime).isLessThan(ordinaryTime * MAX_SLOWDOWN_FACTOR);
+        assertThat(unclosedTime).isLessThan(ordinaryTime * MAX_SLOWDOWN_FACTOR);
     }
 
     private static String ordinaryInputOfLength(int length) {
