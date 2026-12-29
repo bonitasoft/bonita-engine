@@ -54,10 +54,12 @@ public class DefaultBonitaExecutorServiceTest {
             k -> k.equals("simple.step") ? Duration.ofMillis(1).toString() : null,
             Clock.SYSTEM);
 
+    private final EmptiableWhileTakingQueue queue = new EmptiableWhileTakingQueue(10);
+
     @Before
     public void before() {
         var threadPoolExecutor = new WorkSingleThreadPoolExecutorFactory.SingleThreadPoolExecutor(
-                new LinkedBlockingQueue<>(10),
+                queue,
                 new WorkerThreadFactory("test-worker", 1, 1));
         bonitaExecutorService = new DefaultBonitaExecutorService(threadPoolExecutor, workFactory, engineClock,
                 workExecutionCallback, workExecutionAuditor,
@@ -213,9 +215,95 @@ public class DefaultBonitaExecutorServiceTest {
         assertThat(workExecutionCallback.getThrown()).hasMessage("my exception").isInstanceOf(SWorkException.class);
     }
 
+    @Test
+    public void should_terminate_when_the_queue_is_emptied_while_the_worker_takes_its_next_work() throws Exception {
+        //given
+        queue.emptyWhileTaking = true;
+        var executor = bonitaExecutorService.getExecutor();
+        var workStarted = new CountDownLatch(1);
+        executor.submit(() -> {
+            workStarted.countDown();
+            awaitUninterruptibly(queue.emptying);
+        });
+        workStarted.await();
+        executor.submit(() -> {
+        });
+
+        try {
+            //when
+            bonitaExecutorService.shutdownAndEmptyQueue();
+
+            //then
+            assertThat(bonitaExecutorService.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     // =================================================================================================================
     // UTILS
     // =================================================================================================================
+
+    private static void awaitUninterruptibly(CountDownLatch latch) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                latch.await();
+                break;
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * A queue that can be emptied just after the worker saw that it has elements, and before the worker takes one.
+     */
+    private static class EmptiableWhileTakingQueue extends LinkedBlockingQueue<Runnable> {
+
+        private final CountDownLatch emptying = new CountDownLatch(1);
+        private final CountDownLatch taking = new CountDownLatch(1);
+        private final CountDownLatch emptied = new CountDownLatch(1);
+        private volatile boolean emptyWhileTaking;
+
+        private EmptiableWhileTakingQueue(int capacity) {
+            super(capacity);
+        }
+
+        @Override
+        public Runnable take() throws InterruptedException {
+            if (emptyWhileTaking) {
+                taking.countDown();
+                awaitUninterruptibly(emptied);
+            }
+            return super.take();
+        }
+
+        @Override
+        public boolean remove(Object work) {
+            awaitWorkerIsTaking();
+            boolean removed = super.remove(work);
+            emptied.countDown();
+            return removed;
+        }
+
+        @Override
+        public void clear() {
+            awaitWorkerIsTaking();
+            super.clear();
+            emptied.countDown();
+        }
+
+        private void awaitWorkerIsTaking() {
+            if (emptyWhileTaking) {
+                emptying.countDown();
+                awaitUninterruptibly(taking);
+            }
+        }
+    }
 
     private static class MyWorkExecutionCallback implements WorkExecutionCallback {
 
