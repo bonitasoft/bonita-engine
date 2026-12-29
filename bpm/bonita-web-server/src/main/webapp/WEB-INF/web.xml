@@ -73,6 +73,12 @@
         </init-param -->
     </filter>
     
+    <!-- Limit the size of the body of the requests, except the uploads -->
+    <filter>
+        <filter-name>RequestBodySizeFilter</filter-name>
+        <filter-class>org.bonitasoft.console.common.server.filter.RequestBodySizeFilter</filter-class>
+    </filter>
+
     <!--Rest filter -->
     <filter>
         <filter-name>RestAPIAuthorizationFilter</filter-name>
@@ -220,6 +226,13 @@
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
         <dispatcher>FORWARD</dispatcher>
+    </filter-mapping>
+    <filter-mapping>
+        <!-- Must stay before the filters that read the body or a parameter of the request -->
+        <filter-name>RequestBodySizeFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <!-- No need to handle the forward as a forwarded request is already limited -->
+        <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
     <filter-mapping>
         <filter-name>TokenValidatorFilter</filter-name>

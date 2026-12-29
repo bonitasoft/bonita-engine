@@ -50,6 +50,9 @@ public class LoginManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LoginManager.class.getName());
 
+    /** size of the userName column */
+    private static final int USERNAME_MAX_LENGTH = 255;
+
     protected TokenGenerator tokenGenerator = new TokenGenerator();
     protected PortalCookies portalCookies = new PortalCookies();
     // Resolved from the Spring web context of the request, see getAuthenticationAuditLogger. No locking needed even
@@ -98,7 +101,8 @@ public class LoginManager {
     public void loginInternal(HttpServletRequestAccessor request, HttpServletResponse response, UserLogger userLoger,
             Credentials credentials, boolean audited)
             throws AuthenticationFailedException, ServletException, LoginFailedException {
-        String username = credentials.getName();
+        // The failure tracker keeps the name in memory: no need for more characters than an existing user can have.
+        String username = StringUtils.truncate(credentials.getName(), USERNAME_MAX_LENGTH);
         boolean shouldTrackLoginFailures = loginFailureTracker != null && StringUtils.isNotEmpty(username);
         // Note: returning 429 (locked) vs 401 (bad credentials) reveals whether a username exists.
         // This is an intentional usability trade-off — the lockout message helps legitimate users
