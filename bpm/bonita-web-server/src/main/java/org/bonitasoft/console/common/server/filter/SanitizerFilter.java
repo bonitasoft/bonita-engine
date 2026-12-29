@@ -239,19 +239,18 @@ public class SanitizerFilter extends ExcludingPatternFilter {
             List<Runnable> operationsToPerformAfterIteration = new ArrayList<>();
             object.fields().forEachRemaining(entry -> {
                 var key = entry.getKey();
-                var newKey = sanitizeValueAndPerformAction(key, s -> {
+                sanitizeValueAndPerformAction(key, s -> {
                     // can't remove key while iterating, or we get a ConcurrentModificationException
-                    operationsToPerformAfterIteration.add(() -> {
-                        object.remove(key);
-                        object.set(s, entry.getValue());
-                    });
+                    // the new key takes the value that the field holds at the end of the iteration
+                    operationsToPerformAfterIteration.add(() -> object.set(s, object.remove(key)));
                     changed.set(true);
-                }).orElse(key);
+                });
 
                 if (getAttributesExcluded() == null || !getAttributesExcluded().contains(key)) {
                     var value = entry.getValue();
                     sanitize(value).ifPresent(v -> {
-                        object.set(newKey, v);
+                        // the value stays under its current key during the iteration
+                        object.set(key, v);
                         changed.set(true);
                     });
                 }
@@ -317,6 +316,9 @@ public class SanitizerFilter extends ExcludingPatternFilter {
          * Then we apply the sanitizer.
          * And finally, we unescape once again to get values that the frontend can
          * easily handle, unless the value is escaped more times than this limit.
+         * The sanitizer and the unescaping do not read the same character references,
+         * so the last two steps are repeated until the value does not change any more:
+         * the value we return is one that the sanitizer leaves as it is.
          */
         var unescaped = value;
         var fullyUnescaped = false;
@@ -329,7 +331,23 @@ public class SanitizerFilter extends ExcludingPatternFilter {
         }
         var sanitized = sanitizer.sanitize(unescaped, changeListener, null);
         if (fullyUnescaped) {
-            sanitized = HtmlUtils.htmlUnescape(sanitized);
+            var candidate = unescaped;
+            var stable = false;
+            // one pass is enough for a value that the sanitizer does not change
+            for (int pass = 0; pass <= MAX_UNESCAPING_PASSES && !stable; pass++) {
+                var previous = candidate;
+                candidate = HtmlUtils.htmlUnescape(sanitized);
+                stable = candidate.equals(previous);
+                if (!stable) {
+                    sanitized = sanitizer.sanitize(candidate, changeListener, null);
+                }
+            }
+            if (stable) {
+                sanitized = candidate;
+            } else {
+                log.warn("Incoming content still changes after {} sanitization passes, it is kept escaped after"
+                        + " sanitization", MAX_UNESCAPING_PASSES + 1);
+            }
         } else {
             // The last unescaping is only applied to a value that holds no escaped character any more: this one
             // is kept as the sanitizer returned it.
