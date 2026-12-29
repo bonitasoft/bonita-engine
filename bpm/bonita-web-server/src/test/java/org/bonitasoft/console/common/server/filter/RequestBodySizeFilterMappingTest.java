@@ -33,10 +33,10 @@ public class RequestBodySizeFilterMappingTest {
 
     private static final String FILTER_NAME = "RequestBodySizeFilter";
 
-    /** They only handle the session, the access logs and the headers of the response */
+    /** They only handle the session, the access logs, the id of the request and the headers of the response */
     private static final List<String> FILTERS_THAT_DO_NOT_READ_THE_BODY = List.of("bypassSpringSessionFilter",
-            "springSessionRepositoryFilter", "accessLogFilterStdout", "accessLogFilterFiles", "NoCacheFilter",
-            "FrameSecurityFilter", "ContentTypeSecurityFilter");
+            "springSessionRepositoryFilter", "accessLogFilterStdout", "accessLogFilterFiles", "RequestIdFilter",
+            "NoCacheFilter", "FrameSecurityFilter", "ContentTypeSecurityFilter");
 
     @Test
     void webXml_should_declare_the_filter() throws Exception {

@@ -13,6 +13,7 @@
  **/
 package org.bonitasoft.engine.scheduler.impl;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Map;
 
@@ -27,7 +28,6 @@ import org.bonitasoft.engine.scheduler.StatelessJob;
 import org.bonitasoft.engine.scheduler.exception.SJobConfigurationException;
 import org.bonitasoft.engine.scheduler.exception.SJobExecutionException;
 import org.bonitasoft.engine.services.PersistenceService;
-import org.bonitasoft.engine.sessionaccessor.SessionAccessor;
 import org.bonitasoft.engine.transaction.BonitaTransactionSynchronization;
 import org.bonitasoft.engine.transaction.STransactionException;
 import org.bonitasoft.engine.transaction.STransactionNotFoundException;
@@ -40,11 +40,10 @@ import org.bonitasoft.engine.transaction.TransactionService;
 @Slf4j
 public class JobWrapper implements StatelessJob {
 
+    @Serial
     private static final long serialVersionUID = 7145451610635400449L;
 
     private final StatelessJob statelessJob;
-
-    private final long tenantId;
 
     private final SEvent jobExecuting;
 
@@ -54,22 +53,17 @@ public class JobWrapper implements StatelessJob {
 
     private final JobIdentifier jobIdentifier;
 
-    private final SessionAccessor sessionAccessor;
-
     private final TransactionService transactionService;
 
     private final PersistenceService persistenceService;
 
     private final JobService jobService;
 
-    public JobWrapper(final JobIdentifier jobIdentifier, final StatelessJob statelessJob, final long tenantId,
-            final EventService eventService, final SessionAccessor sessionAccessor,
-            final TransactionService transactionService, PersistenceService persistenceService, JobService jobService) {
+    public JobWrapper(final JobIdentifier jobIdentifier, final StatelessJob statelessJob,
+            final EventService eventService, final TransactionService transactionService,
+            PersistenceService persistenceService, JobService jobService) {
         this.jobIdentifier = jobIdentifier;
-        this.sessionAccessor = sessionAccessor;
         this.statelessJob = statelessJob;
-
-        this.tenantId = tenantId;
         this.eventService = eventService;
         this.transactionService = transactionService;
         this.persistenceService = persistenceService;
@@ -111,7 +105,6 @@ public class JobWrapper implements StatelessJob {
     public void execute() throws SJobExecutionException, SFireEventException {
         final JobFailure jobFailure = registerJobFailureRecording();
         try {
-            sessionAccessor.setTenantId(tenantId);
             if (eventService.hasHandlers(JOB_EXECUTING, null)) {
                 jobExecuting.setObject(this);
                 eventService.fireEvent(jobExecuting);
@@ -218,7 +211,6 @@ public class JobWrapper implements StatelessJob {
     private void logJobErrorInAnOtherThread(final Throwable jobException) {
         Thread thread = new Thread(() -> {
             try {
-                sessionAccessor.setTenantId(jobIdentifier.getTenantId());
                 transactionService.executeInTransaction(() -> {
                     jobService.logJobError(jobException, jobIdentifier.getId());
                     return null;
@@ -227,7 +219,6 @@ public class JobWrapper implements StatelessJob {
                 log.error("Error while recording the failure of job {}", jobIdentifier, e);
                 log.error("The failure of job {} was:", jobIdentifier, jobException);
             }
-            sessionAccessor.deleteTenantId();
         }, "Job error handler");
         thread.start();
         try {
