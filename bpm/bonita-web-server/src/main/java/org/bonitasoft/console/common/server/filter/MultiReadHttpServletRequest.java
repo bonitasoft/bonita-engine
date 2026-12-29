@@ -73,8 +73,10 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
     private void readInputStream() throws IOException {
         if (!isMultipart) {
-            readBytes = new ByteArrayOutputStream();
-            IOUtils.copy(super.getInputStream(), readBytes);
+            final ByteArrayOutputStream bodyCopy = new ByteArrayOutputStream();
+            IOUtils.copy(super.getInputStream(), bodyCopy);
+            // only keep a complete copy: after an error, the next reader must not get a truncated body
+            readBytes = bodyCopy;
         } else {
             File tempDir = WebBonitaConstantsUtils.getPlatformInstance().getTempFolder();
             if (!tempDir.exists()) {

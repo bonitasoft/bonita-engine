@@ -230,6 +230,28 @@ public class LoginManagerTest {
     }
 
     @Test
+    public void loginInternal_should_record_failure_on_the_first_255_characters_of_a_longer_username()
+            throws Exception {
+        final Credentials credentials = new StandardCredentials("a".repeat(256), "wrongPassword");
+        doReturn(authenticationManager).when(loginManager).getAuthenticationManager();
+        doThrow(LoginFailedException.class).when(userLogger).doLogin(credentials);
+
+        assertThatThrownBy(() -> loginManager.loginInternal(requestAccessor, response, userLogger, credentials))
+                .isInstanceOf(LoginFailedException.class);
+
+        verify(loginFailureTracker).recordFailure("a".repeat(255));
+    }
+
+    @Test
+    public void loginInternal_should_check_lockout_on_the_first_255_characters_of_a_longer_username() {
+        final Credentials credentials = new StandardCredentials("a".repeat(256), "password");
+        when(loginFailureTracker.isLockedOut("a".repeat(255))).thenReturn(true);
+
+        assertThatThrownBy(() -> loginManager.loginInternal(requestAccessor, response, userLogger, credentials))
+                .isInstanceOf(AccountLockedException.class);
+    }
+
+    @Test
     public void loginInternal_should_not_check_lockout_when_username_is_empty() throws Exception {
         LoginManager managerWithTracker = spy(new LoginManager(loginFailureTracker));
         managerWithTracker.tokenGenerator = tokenGenerator;
