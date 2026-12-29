@@ -28,6 +28,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.apache.commons.fileupload.servlet.ServletFileUpload;
 import org.bonitasoft.console.common.server.utils.LocaleUtils;
 import org.bonitasoft.web.rest.server.framework.json.JSonSimpleDeserializer;
 import org.bonitasoft.web.toolkit.client.common.CommonDateFormater;
@@ -84,6 +85,12 @@ public abstract class ToolkitHttpServlet extends HttpServlet {
     @Override
     protected final void service(final HttpServletRequest req, final HttpServletResponse resp)
             throws ServletException, IOException {
+        if (ServletFileUpload.isMultipartContent(req)) {
+            // the body is always read in memory as JSON, and RequestBodySizeFilter does not limit multipart bodies
+            outputException(new APIException("This resource does not support multipart requests"), req, resp,
+                    HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            return;
+        }
         try {
             super.service(req, resp);
         } catch (final Exception e) {
