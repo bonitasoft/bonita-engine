@@ -172,10 +172,6 @@ public class BatchArchiveCallableTest {
         @Override
         public void setId(long id) {
         }
-
-        @Override
-        public void setTenantId(long id) {
-        }
     }
 
     private static class FirstArchivedObject extends AbstractArchivedObject {

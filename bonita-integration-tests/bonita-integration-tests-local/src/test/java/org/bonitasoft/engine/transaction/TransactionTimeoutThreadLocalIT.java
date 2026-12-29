@@ -97,7 +97,7 @@ public class TransactionTimeoutThreadLocalIT extends CommonBPMServicesTest {
         //then
         assertThat(numberOfLogs(new FilterOption(SQueriableLog.class, "actionType", "CATEGORY_CREATED"),
                 new FilterOption(SQueriableLog.class, "actionScope", String.valueOf(categoryId))))
-                        .as("queriable log entries of the category creation").isEqualTo(1);
+                .as("queriable log entries of the category creation").isEqualTo(1);
         assertThat(numberOfLogs(new FilterOption(SQueriableLog.class, "actionType", TIMED_OUT_ACTION_TYPE)))
                 .as("queriable log entries of the timed-out transaction").isZero();
     }
