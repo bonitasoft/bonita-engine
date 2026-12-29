@@ -14,9 +14,13 @@
 package org.bonitasoft.permissions
 
 import static org.assertj.core.api.Assertions.assertThat
+import static org.mockito.ArgumentMatchers.any
 import static org.mockito.ArgumentMatchers.anyLong
+import static org.mockito.ArgumentMatchers.argThat
+import static org.mockito.ArgumentMatchers.eq
 import static org.mockito.Mockito.doReturn
 import static org.mockito.Mockito.doThrow
+import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.never
 import static org.mockito.Mockito.verify
 
@@ -26,11 +30,20 @@ import org.bonitasoft.engine.api.ProcessAPI
 import org.bonitasoft.engine.api.permission.APICallContext
 import org.bonitasoft.engine.api.permission.PermissionRule
 import org.bonitasoft.engine.bpm.document.ArchivedDocumentNotFoundException
+import org.bonitasoft.engine.bpm.document.Document
 import org.bonitasoft.engine.bpm.document.DocumentNotFoundException
+import org.bonitasoft.engine.bpm.document.DocumentsSearchDescriptor
+import org.bonitasoft.engine.bpm.flownode.ActivityInstance
+import org.bonitasoft.engine.bpm.process.ProcessInstance
+import org.bonitasoft.engine.search.SearchFilterOperation
+import org.bonitasoft.engine.search.SearchOptions
+import org.bonitasoft.engine.search.impl.SearchFilter
+import org.bonitasoft.engine.search.impl.SearchResultImpl
 import org.bonitasoft.engine.session.APISession
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.ArgumentMatcher
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.junit.jupiter.MockitoSettings
@@ -124,6 +137,55 @@ class PermissionRulesQueryStringTest {
             verify(processAPI).getDocument(45L)
             verify(processAPI, never()).getDocument(46L)
             org.mockito.Mockito.reset(processAPI)
+        }
+    }
+
+    @Test
+    void downloadDocumentPermissionRule_isAllowed_should_check_the_first_value_of_each_parameter_like_the_servlets() {
+        //given
+        def otherProcessId = 426L
+        def ownCaseId = 30L
+        def otherCaseId = 40L
+        doReturn(new SearchResultImpl(0, [])).when(processAPI).searchProcessDeploymentInfosCanBeStartedBy(eq(CURRENT_USER_ID), any(SearchOptions.class))
+        doReturn(new SearchResultImpl(0, [])).when(processAPI).searchMyAvailableHumanTasks(eq(CURRENT_USER_ID), any(SearchOptions.class))
+        doReturn(true).when(processAPI).isInvolvedInProcessInstance(CURRENT_USER_ID, ownCaseId)
+        // task or case 1 is in the supervised process, the other ones are in the other process
+        [(1L): SUPERVISED_PROCESS_ID, (2L): otherProcessId, (ownCaseId): otherProcessId, (otherCaseId): otherProcessId].each { id, processId ->
+            doReturn(processId).when(processAPI).getProcessDefinitionIdFromActivityInstanceId(id)
+            doReturn(processId).when(processAPI).getProcessDefinitionIdFromProcessInstanceId(id)
+            // the task and its case have the same id
+            def task = mock(ActivityInstance.class)
+            doReturn(id).when(task).getParentProcessInstanceId()
+            doReturn(task).when(processAPI).getActivityInstance(id)
+        }
+        // only read to check the supervisors of the document of the other case
+        def otherCase = mock(ProcessInstance.class)
+        doReturn(otherProcessId).when(otherCase).getProcessDefinitionId()
+        doReturn(otherCase).when(processAPI).getProcessInstance(otherCaseId)
+        [(45L): ownCaseId, (46L): otherCaseId].each { contentStorageId, caseId ->
+            def document = mock(Document.class)
+            doReturn(caseId).when(document).getProcessInstanceId()
+            def filter = new SearchFilter(DocumentsSearchDescriptor.CONTENT_STORAGE_ID, SearchFilterOperation.EQUALS, contentStorageId)
+            doReturn(new SearchResultImpl(1, [document])).when(processAPI)
+            .searchDocuments(argThat({ SearchOptions options -> options?.filters == [filter] } as ArgumentMatcher<SearchOptions>))
+        }
+        [
+            // parameters, accepted value, refused value
+            ["resourceFileName=logo.png&process=", SUPERVISED_PROCESS_ID, otherProcessId],
+            ["resourceFileName=logo.png&task=", 1L, 2L],
+            ["resourceFileName=logo.png&task=", ownCaseId, otherCaseId],
+            ["resourceFileName=logo.png&instance=", 1L, 2L],
+            ["resourceFileName=logo.png&instance=", ownCaseId, otherCaseId],
+            ["fileName=test.txt&contentStorageId=", 45L, 46L]
+        ].each { parameters, accepted, refused ->
+            def repeatedParameter = parameters.substring(parameters.lastIndexOf("&"))
+            [[accepted, refused, true], [refused, accepted, false]].each { first, second, expected ->
+                def queryString = parameters + first + repeatedParameter + second
+                //when
+                def isAuthorized = isAllowed(new DownloadDocumentPermissionRule(), "portal", "documentDownload", queryString)
+                //then
+                assertThat(isAuthorized).as("download with query string " + queryString).isEqualTo(expected)
+            }
         }
     }
 
