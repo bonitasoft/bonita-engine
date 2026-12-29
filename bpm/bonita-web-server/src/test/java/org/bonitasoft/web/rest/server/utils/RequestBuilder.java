@@ -35,6 +35,11 @@ public class RequestBuilder {
         return this;
     }
 
+    public RequestBuilder setHeader(final String name, final String value) {
+        request.getHeaders().set(name, value);
+        return this;
+    }
+
     public Response get() {
         final Client client = new Client(Protocol.HTTP);
         request.setMethod(Method.GET);
