@@ -81,14 +81,16 @@ public class DefaultBonitaExecutorService implements BonitaExecutorService {
 
     @Override
     public void clearAllQueues() {
-        executor.getQueue().clear();
+        // Remove the works through the executor, not directly from its queue: it then checks if it can terminate, and
+        // wakes up a worker that waits on the emptied queue.
+        executor.getQueue().forEach(executor::remove);
     }
 
     @Override
     public void shutdownAndEmptyQueue() {
         executor.shutdown();
         log.info("Clearing queue of work, had {} elements", executor.getQueue().size());
-        executor.getQueue().clear();
+        clearAllQueues();
         meterRegistry.remove(numberOfWorksPending);
         meterRegistry.remove(numberOfWorksRunning);
         meterRegistry.remove(executedWorkCounter);
