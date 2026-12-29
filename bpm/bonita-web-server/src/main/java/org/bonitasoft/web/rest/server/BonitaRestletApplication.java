@@ -97,6 +97,8 @@ public class BonitaRestletApplication extends Application {
         factory = finderFactory;
         getMetadataService().setDefaultMediaType(MediaType.APPLICATION_JSON);
         getMetadataService().setDefaultCharacterSet(CharacterSet.UTF_8);
+        // always run the HTTP method of the request itself
+        getTunnelService().setMethodTunnel(false);
         replaceJacksonConverter(converterHelper);
     }
 
